@@ -117,12 +117,6 @@ segment = "scotrail-north-clyde-springburn-spur"
 # Cumbernauld. See the segment-naming coordination note above.
 
 [[stations]]
-crs = "BNL"
-role = "minor"
-segment = "scotrail-cumbernauld-branch"
-# Barnhill.
-
-[[stations]]
 crs = "RRN"
 role = "minor"
 segment = "scotrail-cumbernauld-branch"
@@ -162,9 +156,9 @@ segment = "scotrail-cumbernauld-greenfaulds-trunk"
 # file's own Barnhill/Robroyston/Stepps/Gartcosh stations on the unrelated
 # Glasgow Queen Street/Springburn approach, which `scotrail-argyle.toml`'s
 # Whifflet-spur trains never call at -- reusing it would have falsely
-# promoted BNL/RRN/SPS/GRH to shared scope too. Fixed by carving this new,
+# promoted RRN/SPS/GRH to shared scope too. Fixed by carving this new,
 # narrower `scotrail-cumbernauld-greenfaulds-trunk` name for just GRL/CUB,
-# applied in both files; BNL/RRN/SPS/GRH stay on the original
+# applied in both files; RRN/SPS/GRH stay on the original
 # `scotrail-cumbernauld-branch` name below, unaffected and still exclusive
 # to this file.
 

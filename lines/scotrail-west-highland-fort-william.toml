@@ -56,7 +56,7 @@ destination_crs_filter = ["FTW", "MLG"]
 # `scotrail-far-north.toml`'s identical use of the field at their own
 # shared sample stations.
 
-match_keywords = ["West Highland Line"]
+match_keywords = ["West Highland Line", "Mallaig line"]
 # One high-precision phrase per the curation rule against padding
 # match_keywords. Confirmed as the line's own branded/article name both by
 # Wikipedia's article title and independently by railwaycodes.org.uk's own
