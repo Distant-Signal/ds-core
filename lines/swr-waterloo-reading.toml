@@ -364,3 +364,9 @@ segment = "north-downs-reading-guildford"
 # swr-north-downs.toml among them) - this line's own approach shares only
 # swr-north-downs.toml's own segment (the genuine Wokingham-side approach),
 # matching that file's own precedent for this station.
+
+# The timetable (CIF) gives Reading platforms 4A and 4B their own TIPLOC
+# (RDNG4AB) and CRS (RDZ, not RDG). Only schedule membership reads this
+# (see lines/SCHEMA.md).
+[crs_aliases]
+RDZ = "RDG"

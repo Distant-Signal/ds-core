@@ -1344,6 +1344,9 @@ mod tests {
                 "swr-chessington".to_string(),
                 "swr-shepperton-branch".to_string(),
                 "swr-epsom-mole-valley".to_string(),
+                // Every Hampton Court train calls at Raynes Park, so the
+                // branch lists it on the shared trunk too.
+                "swr-hampton-court-branch".to_string(),
             ]),
             "every line that actually calls at Raynes Park should match"
         );
@@ -10955,11 +10958,37 @@ mod tests {
     fn seml_grove_park_chislehurst_petts_wood_are_exclusive_to_seml() {
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
-        for crs in ["CIT", "PET"] {
+        let inc = incident(
+            "SE-16",
+            "Signal failure",
+            "Signal failure causing delays to Southeastern services.",
+            &["SE"],
+            &["CIT"],
+        );
+        let matches = lines_affected_by(&inc, &lines, &registry);
+        let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
+        assert_eq!(
+            matched_ids,
+            HashSet::from(["southeastern-main-line".to_string()]),
+            "CIT should match only southeastern-main-line"
+        );
+        assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
+    }
+
+    // Petts Wood and Orpington are also stations of thameslink-southern's
+    // weekday Orpington pattern (its own `thameslink-orpington-branch`
+    // segment), so an incident there matches both lines independently, each
+    // ExclusiveSegment, like Sevenoaks above.
+    #[test]
+    fn pet_orp_station_overlap_matches_seml_and_thameslink_southern_as_independent_exclusive_segments()
+     {
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for crs in ["PET", "ORP"] {
             let inc = incident(
-                "SE-16",
+                "SE-16C",
                 "Signal failure",
-                "Signal failure causing delays to Southeastern services.",
+                "Signal failure causing delays to train services.",
                 &["SE"],
                 &[crs],
             );
@@ -10967,10 +10996,15 @@ mod tests {
             let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
             assert_eq!(
                 matched_ids,
-                HashSet::from(["southeastern-main-line".to_string()]),
-                "{crs} should match only southeastern-main-line"
+                HashSet::from([
+                    "southeastern-main-line".to_string(),
+                    "thameslink-southern".to_string()
+                ]),
+                "{crs} should match southeastern-main-line and thameslink-southern"
             );
-            assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
+            for m in &matches {
+                assert_eq!(m.scope, MatchScope::ExclusiveSegment, "{crs} {}", m.line.id);
+            }
         }
     }
 

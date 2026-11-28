@@ -448,6 +448,24 @@ segment = "thameslink-sevenoaks-otford"
 # existing segment name to reuse - a coverage gap for a future Southern
 # suburban file, noted here and not acted on, matching the same pattern as
 # the Otford/Sevenoaks spur above.
+
+[[stations]]
+crs = "PET"
+role = "minor"
+segment = "thameslink-orpington-branch"
+# Petts Wood. Weekday Orpington trains (Luton and St Pancras to Orpington);
+# own segment: southeastern-main-line lists PET and ORP on
+# `seml-orpington-branch`, which also holds Hither Green and Grove Park
+# that no Thameslink train serves, so sharing that name would be wrong
+# (baselined as exclusive-on-several-lines). A branch off Bickley: the list
+# runs on to the Sutton loop below.
+
+[[stations]]
+crs = "ORP"
+role = "terminus"
+segment = "thameslink-orpington-branch"
+# Orpington. Terminus of the Thameslink weekday Orpington pattern.
+
 [[stations]]
 crs = "LGJ"
 role = "minor"
