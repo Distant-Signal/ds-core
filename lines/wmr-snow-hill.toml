@@ -72,7 +72,7 @@ operators = [
 # service continues to Leamington Spa via Lapworth, Hatton, Warwick Parkway
 # and Warwick -- confirmed by `chiltern-main-line.toml`'s own already-
 # verified station list and ordering for this exact stretch (that file's
-# own comment: "the order Hatton -> Dorridge -> Lapworth -> Widney Manor ->
+# own comment: "the order Hatton -> Lapworth -> Dorridge -> Widney Manor ->
 # Solihull", cross-checked against its own station entries). See the
 # extended station list and segment-sharing ruling below. `sample_stations`
 # below is updated to use the branch's real new terminus, Leamington Spa,
@@ -311,6 +311,13 @@ role = "minor"
 segment = "wmr-snow-hill-dorridge"
 
 [[stations]]
+crs = "DDG"
+role = "major"
+segment = "wmr-snow-hill-dorridge"
+# Dorridge: no longer this file's own terminus -- the real service
+# continues on to Leamington Spa (see the file-level EXTENSION note above).
+
+[[stations]]
 crs = "LPW"  # Lapworth
 role = "minor"
 segment = "wmr-snow-hill-dorridge"
@@ -318,13 +325,6 @@ segment = "wmr-snow-hill-dorridge"
 # file-level EXTENSION note above). Also a `chiltern-main-line.toml`
 # station (that file's own `chiltern-birmingham-approach` segment) -- see
 # the segment-sharing ruling on the Leamington Spa entry below.
-
-[[stations]]
-crs = "DDG"
-role = "major"
-segment = "wmr-snow-hill-dorridge"
-# Dorridge: no longer this file's own terminus -- the real service
-# continues on to Leamington Spa (see the file-level EXTENSION note above).
 
 [[stations]]
 crs = "HTN"  # Hatton

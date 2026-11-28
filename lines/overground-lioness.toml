@@ -10,6 +10,9 @@ sample_stations = ["EUS", "WMB", "HRW", "WFJ"]
 # 30 days).
 match_keywords = ["Lioness line"]
 
+[crs_aliases]
+WJL = "WIJ"
+
 # The former Watford DC line, Euston to Watford Junction, 19 stations.
 #
 # Primrose Hill is deliberately excluded — it closed to passengers in

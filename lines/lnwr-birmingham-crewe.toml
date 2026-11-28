@@ -289,6 +289,12 @@ role = "major"
 segment = "lnwr-euston-trunk"
 
 [[stations]]
+crs = "CED"
+role = "minor"
+segment = "lnwr-euston-trunk"
+# Cheddington (between Tring and Leighton Buzzard).
+
+[[stations]]
 crs = "LBZ"
 role = "minor"
 segment = "lnwr-euston-trunk"

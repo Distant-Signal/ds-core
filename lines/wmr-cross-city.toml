@@ -84,6 +84,9 @@ match_keywords = ["Cross-City Line", "Cross City line"]
 minor_delays_pct = 0.20
 delay_threshold_minutes = 5
 
+[crs_aliases]
+LIF = "LTV"
+
 # Lichfield Trent Valley to Birmingham New Street, ordered north to south
 # (source 1 above), then splitting at Barnt Green into two exclusive
 # branches: Redditch (via Alvechurch) and Bromsgrove. Unlike

@@ -10,6 +10,9 @@ sample_stations = ["RMF", "EMP", "UPM"]
 # 30 days).
 match_keywords = ["Liberty line"]
 
+[crs_aliases]
+XUP = "UPM"
+
 # The former Romford to Upminster line — the line's own historic name,
 # now branded Liberty after London Overground's Nov 2024 line-naming
 # rebrand. A short shuttle service (~5.4 km) entirely within the London

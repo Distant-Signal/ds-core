@@ -107,6 +107,12 @@ segment = "chatham-maidstone-victoria"
 # physical route into Victoria).
 
 [[stations]]
+crs = "BRX"
+role = "minor"
+segment = "chatham-maidstone-victoria"
+# Brixton.
+
+[[stations]]
 crs = "HNH"
 role = "major"
 segment = "chatham-maidstone-victoria"

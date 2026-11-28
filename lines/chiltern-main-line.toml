@@ -44,7 +44,7 @@ delay_threshold_minutes = 10
 #
 # Chiltern's own gap-analysis text described the Birmingham approach as
 # "via Solihull/Dorridge" — confirmed correct by the live sources above,
-# which give the order Hatton -> Dorridge -> Lapworth -> Widney Manor ->
+# which give the order Hatton -> Lapworth -> Dorridge -> Widney Manor ->
 # Solihull -> Olton -> Acocks Green -> Tyseley -> Small Heath -> Bordesley
 # -> Birmingham Moor Street -> Birmingham Snow Hill. UPDATED (Task 10.2):
 # all of these were previously omitted as "minor calls"; Lapworth, Widney
@@ -266,6 +266,14 @@ segment = "chiltern-main-line"
 # trunk segment per SCHEMA.md's rule of thumb.
 
 [[stations]]
+crs = "LPW"
+role = "minor"
+segment = "chiltern-birmingham-approach"
+# Lapworth: confirmed via railwaycodes.org.uk's crsl.shtm CRS table
+# (LPW) cross-checked against nationalrail.co.uk/stations/lpw/details.html
+# ("managed by Chiltern Railways").
+
+[[stations]]
 crs = "DDG"
 role = "major"
 segment = "chiltern-birmingham-approach"
@@ -273,14 +281,6 @@ segment = "chiltern-birmingham-approach"
 # but this pass couldn't confirm a specific branch/junction diverging here
 # to two-source standard (the Stratford-upon-Avon service is confirmed to
 # split at Hatton, above, not here) — no "junction" role asserted.
-
-[[stations]]
-crs = "LPW"
-role = "minor"
-segment = "chiltern-birmingham-approach"
-# Lapworth: confirmed via railwaycodes.org.uk's crsl.shtm CRS table
-# (LPW) cross-checked against nationalrail.co.uk/stations/lpw/details.html
-# ("managed by Chiltern Railways").
 
 [[stations]]
 crs = "WMR"
