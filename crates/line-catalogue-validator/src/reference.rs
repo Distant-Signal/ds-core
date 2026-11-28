@@ -49,6 +49,16 @@ impl ReferenceData {
         self.crs_to_tiploc.contains_key(crs)
     }
 
+    /// Adds the operator codes in `extra_toc_codes_csv`
+    /// (`reference-data/extra-toc-codes.csv`): codes the CIF timetable uses
+    /// that the Knowledgebase list (the regenerated `toc-codes.csv`, or the
+    /// live feed) does not carry. Applied after either tier loads its list.
+    pub(crate) fn add_extra_toc_codes(&mut self, extra_toc_codes_csv: &Path) -> Result<()> {
+        let extra = load_toc_codes_csv(extra_toc_codes_csv)?;
+        merge_extra_toc_codes(&mut self.toc_codes, extra)
+            .with_context(|| format!("applying {}", extra_toc_codes_csv.display()))
+    }
+
     pub(crate) fn known_operator(&self, code: &str) -> bool {
         self.toc_codes.contains_key(code)
     }
@@ -193,6 +203,28 @@ fn load_toc_codes_csv(toc_codes_csv: &Path) -> Result<HashMap<String, String>> {
         out.insert(row.atoc_code.trim().to_ascii_uppercase(), row.name);
     }
     Ok(out)
+}
+
+/// Merges the extra operator codes into the Knowledgebase list. A code the
+/// list already carries is an error: the row has served its purpose and
+/// must be deleted, so the extras file only ever holds real gaps.
+fn merge_extra_toc_codes(
+    toc_codes: &mut HashMap<String, String>,
+    extra: HashMap<String, String>,
+) -> Result<()> {
+    let mut duplicated: Vec<&String> = extra
+        .keys()
+        .filter(|c| toc_codes.contains_key(*c))
+        .collect();
+    duplicated.sort();
+    if !duplicated.is_empty() {
+        anyhow::bail!(
+            "operator code(s) {duplicated:?} are already in the Knowledgebase list: delete \
+             them from extra-toc-codes.csv"
+        );
+    }
+    toc_codes.extend(extra);
+    Ok(())
 }
 
 /// The live tier's operator-code source: the RDM TOC feed when configured
@@ -903,6 +935,45 @@ ABBEYWD<span class="popup" onclick="popup26()"><span class="popuptext" id="myPop
             vec!["EUS".to_string()],
             "the real code in the same cell must still parse despite the bare ampersand"
         );
+    }
+
+    #[test]
+    fn extra_toc_codes_are_added_to_the_list() {
+        let mut list = HashMap::from([("LD".to_string(), "Lumo".to_string())]);
+        let extra = HashMap::from([("LF".to_string(), "First Rail Stirling Lumo".to_string())]);
+        merge_extra_toc_codes(&mut list, extra).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list["LF"], "First Rail Stirling Lumo");
+    }
+
+    #[test]
+    fn an_extra_toc_code_the_list_now_carries_is_an_error() {
+        let mut list = HashMap::from([("LF".to_string(), "Lumo West".to_string())]);
+        let extra = HashMap::from([("LF".to_string(), "First Rail Stirling Lumo".to_string())]);
+        let err = merge_extra_toc_codes(&mut list, extra).unwrap_err();
+        assert!(format!("{err:#}").contains("delete"), "{err:#}");
+        assert_eq!(list["LF"], "Lumo West", "the feed's name is untouched");
+    }
+
+    /// The committed extras file loads, adds `LF`, and overlaps nothing in
+    /// the committed Knowledgebase snapshot.
+    #[test]
+    fn committed_extra_toc_codes_fill_gaps_in_the_committed_snapshot() {
+        let manifest_dir = common::manifest_dir!();
+        let root = manifest_dir
+            .parent()
+            .and_then(Path::parent)
+            .expect("crate lives at <repo>/crates/line-catalogue-validator");
+        let mut data = ReferenceData::from_vendored_csvs(
+            &root.join("reference-data/crs-tiploc.csv"),
+            &root.join("reference-data/toc-codes.csv"),
+        )
+        .unwrap();
+        assert!(!data.known_operator("LF"));
+        data.add_extra_toc_codes(&root.join("reference-data/extra-toc-codes.csv"))
+            .unwrap();
+        assert!(data.known_operator("LF"));
+        assert!(data.known_operator("LD"));
     }
 
     fn vendored_toc_codes_csv() -> std::path::PathBuf {

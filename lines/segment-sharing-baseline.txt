@@ -67,7 +67,6 @@ exclusive-on-several-lines CPM gwr-main-line gwr-transwilts
 exclusive-on-several-lines CRE emr-crewe-derby lnwr-birmingham-crewe lnwr-stafford-crewe tfw-marches
 exclusive-on-several-lines CRI thameslink-bedford thameslink-rainham
 exclusive-on-several-lines CRO scotrail-central-belt scotrail-glasgow-aberdeen
-exclusive-on-several-lines CRS tpe-anglo-scottish wcml-scotland
 exclusive-on-several-lines CRW southern-arun-valley thameslink-southern
 exclusive-on-several-lines CSY wcml-birmingham xc-manchester
 exclusive-on-several-lines CTN southeastern-north-kent thameslink-rainham
@@ -112,7 +111,7 @@ exclusive-on-several-lines FOD southern-arun-valley southern-coastway-west
 exclusive-on-several-lines FTN southern-coastway-west swr-netley-line swr-portsmouth-direct
 exclusive-on-several-lines GBL emr-lincoln-peterborough northern-sheffield-lincoln
 exclusive-on-several-lines GER chiltern-main-line chiltern-oxford
-exclusive-on-several-lines GLC scotrail-argyle scotrail-cathcart-circle scotrail-inverclyde scotrail-paisley-canal scotrail-shotts tpe-anglo-scottish wcml-scotland
+exclusive-on-several-lines GLC scotrail-argyle scotrail-cathcart-circle scotrail-inverclyde scotrail-paisley-canal scotrail-shotts tpe-anglo-scottish
 exclusive-on-several-lines GLQ lumo scotrail-central-belt scotrail-cumbernauld scotrail-glasgow-aberdeen scotrail-maryhill
 exclusive-on-several-lines GLT scotrail-fife-circle scotrail-levenmouth
 exclusive-on-several-lines GMB emr-barton-line emr-derwent-valley tpe-south
@@ -182,7 +181,6 @@ exclusive-on-several-lines LMR grand-central-bradford northern-calder-valley
 exclusive-on-several-lines LMS chiltern-main-line wmr-nuneaton-coventry wmr-snow-hill xc-south-coast
 exclusive-on-several-lines LNY elizabeth-line gwr-thames-valley
 exclusive-on-several-lines LNZ scotrail-central-belt scotrail-glasgow-aberdeen
-exclusive-on-several-lines LOC tpe-anglo-scottish wcml-scotland
 exclusive-on-several-lines LPW chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines LPY emr-regional merseyrail-northern northern-liverpool-warrington-manchester tpe-south wcml-liverpool
 exclusive-on-several-lines LSK gwr-cornish-main-line gwr-looe-valley
@@ -212,7 +210,7 @@ exclusive-on-several-lines MNG greater-anglia-main-line greater-anglia-mayflower
 exclusive-on-several-lines MPT cross-country lner-ecml lumo tpe-borders
 exclusive-on-several-lines MRF merseyrail-northern merseyrail-wirral
 exclusive-on-several-lines MSR southeastern-canterbury-west southeastern-chatham
-exclusive-on-several-lines MTH scotrail-argyle tpe-anglo-scottish wcml-scotland
+exclusive-on-several-lines MTH scotrail-argyle tpe-anglo-scottish
 exclusive-on-several-lines MVL gwr-cotswold wmr-malvern-line
 exclusive-on-several-lines MZH southeastern-north-kent thameslink-rainham
 exclusive-on-several-lines NBY gwr-thames-valley gwr-west-of-england
@@ -529,7 +527,6 @@ junction-on-exclusive-segment tpe-north-teesside YRK
 junction-on-exclusive-segment tpe-north-wakefield HUD
 junction-on-exclusive-segment tpe-south DON
 junction-on-exclusive-segment wcml-birmingham BHM
-junction-on-exclusive-segment wcml-scotland CRS
 junction-on-exclusive-segment wmr-nuneaton-coventry COV
 junction-on-exclusive-segment wmr-snow-hill HTN
 junction-on-exclusive-segment wmr-snow-hill TYS
@@ -566,7 +563,6 @@ single-user-shared-segment tfw-cambrian-trunk
 single-user-shared-segment tfw-valley-merthyr-aberdare-junction
 single-user-shared-segment tfw-west-wales-trunk
 single-user-shared-segment thameslink-southern-trunk
-single-user-shared-segment wcml-scotland-trunk
 single-user-shared-segment wherry-trunk-brundall
 single-user-shared-segment wherry-trunk-reedham
 single-user-shared-segment wmr-cross-city-trunk

@@ -27,6 +27,7 @@ to the crate that reads it (repo split spec §3.1, §9 phase 3 item 6):
 |---|---|---|
 | `crs-tiploc.csv` | Network Rail CORPUS ("NWR CORPUS" on the RDM), extract of 2026-09-28. Provenance: `line-catalogue-validation.md`. | Open Government Licence v3.0. Contains information of Network Rail Infrastructure Limited. |
 | `toc-codes.csv` | National Rail Knowledgebase Train Operating Company List (RDM), fetched 2026-09-27. Provenance: `line-catalogue-validation.md`. | RDM data sharing agreement (adapted Open Government Licence v3.0); data publisher Rail Delivery Group. |
+| `extra-toc-codes.csv` | Hand-kept operator codes the CIF timetable uses that the Knowledgebase list above does not carry (`LF`, Lumo's West Coast company). Provenance: `line-catalogue-validation.md`. | Facts about operator codes; no upstream text. |
 
 `toc-codes.csv` stays here, not with the api: `line-catalogue-validator`
 reads it, and the api only cross-checks its Delay Repay rules against it in

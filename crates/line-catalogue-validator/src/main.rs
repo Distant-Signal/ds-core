@@ -48,6 +48,8 @@
 //!   Train Operating Company List feed when `RDM_API_KEY`/
 //!   `RDM_TOCS_BASE_URL` are set, else from the vendored Knowledgebase
 //!   `toc-codes.csv` -- see `reference.rs::ReferenceData::fetch_live`.
+//!   Either way `reference-data/extra-toc-codes.csv` (codes the
+//!   Knowledgebase list lacks, e.g. `LF`) is merged in afterwards.
 //!
 //! Both tiers run the exact same `checks::validate_lines` against the
 //! exact same `ReferenceData` shape -- there is only one set of
@@ -221,7 +223,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let reference = if args.live {
+    let mut reference = if args.live {
         eprintln!(
             "running the live tier -- fetching railwaycodes.org.uk CRS pages (and the RDM TOC feed, if configured)..."
         );
@@ -250,6 +252,9 @@ async fn main() -> anyhow::Result<()> {
             &args.reference_dir.join("toc-codes.csv"),
         )?
     };
+    // Operator codes the Knowledgebase list lacks (`toc-codes.csv` is
+    // regenerated from it, so they cannot live there).
+    reference.add_extra_toc_codes(&args.reference_dir.join("extra-toc-codes.csv"))?;
 
     let lines = checks::load_all(&args.lines_dir)?;
     println!(
