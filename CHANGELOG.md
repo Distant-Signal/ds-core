@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.18.6 (2026-11-28)
+
+A patch: two expand-only migrations (DS-638); no grants or ACL change, no Rust API change, nothing breaking.
+
+- Add `users.change_extra_minutes` (#118): `SMALLINT NOT NULL DEFAULT 0`, the extra minutes a user allows to change trains, added to the required change time on their own journeys; a bare number, no stated reason. A `CHECK (change_extra_minutes BETWEEN 0 AND 30)` (`users_change_extra_minutes_check`) is added `NOT VALID` and validated by the second migration.
+
+**Consumers**: none yet. Nothing reads or writes the column until the api and notifier code that uses it lands.
+
+**Migrations** (2): `20261128110000_users_change_extra_minutes.sql`, `20261128110100_users_change_extra_minutes_validate.sql`. Expand-only, so no contract header. The constant default makes the `ADD COLUMN` catalog-only (no table rewrite); the brief `ACCESS EXCLUSIVE` is bounded by `SET LOCAL lock_timeout`. The validate migration takes `SHARE UPDATE EXCLUSIVE`, and every existing row holds 0.
+
+**Grants**: none. The api has table-level access to `users`, which covers the new column; the notifier's column list on `users` is unchanged. The Redis ACL is unchanged.
+
 ## v0.18.5 (2026-11-28)
 
 A patch: one data-only migration (DS-638); no grants or ACL change, no Rust API change, nothing breaking.
