@@ -165,6 +165,12 @@ delay_threshold_minutes = 5
 # `tfw-valley-rhymney.toml`, `tfw-valley-rhondda.toml`,
 # `tfw-coryton-line.toml` and `tfw-cardiff-bay-line.toml`. See the Cardiff
 # hub segment-sharing note above.
+# The timetable (CIF) gives Aberdare platform 2 its own CRS (ABDARAR is XCB, not
+# ABA). Only the schedule line population and train membership read this (see
+# lines/SCHEMA.md).
+[crs_aliases]
+XCB = "ABA"
+
 [[stations]]
 crs = "CDF"
 tiploc = "CRDFCEN"

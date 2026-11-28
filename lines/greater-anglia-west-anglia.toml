@@ -335,10 +335,20 @@ segment = "waml-mainline"
 
 [[stations]]
 crs = "CBG"
-role = "terminus"
+role = "major"
 segment = "waml-mainline"
-# Terminus of this line (see the King's Lynn note above for why). Also the
+# Cambridge: the main-line terminus (see the King's Lynn note above for why),
+# with CMB beyond it for the trains that run on. Also the
 # junction for the Fen Line (to Ely/King's Lynn), the Breckland Line (to
 # Norwich) and the Ipswich-Ely line — all out of scope for this file, and
 # for the Fen/Breckland lines, GA's own peak-only Liverpool Street-Ely
 # extension beyond this terminus.
+
+[[stations]]
+crs = "CMB"
+role = "terminus"
+segment = "waml-mainline"
+# Cambridge North: 101 LE calls a weekday (32 Cambridge North - Liverpool
+# Street trains). Kept on this file's own segment: sharing the Fen Line's
+# `gn-cambridge-kings-lynn-branch` would make a Fen Line incident reach this
+# line.
