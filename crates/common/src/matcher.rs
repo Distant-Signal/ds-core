@@ -3420,6 +3420,10 @@ mod tests {
         // wcml-scotland.toml also calls at Motherwell, on its own exclusive
         // `wcml-scotland-glasgow` segment -- a third independent
         // ExclusiveSegment match.
+        //
+        // Lumo's London Euston-Stirling service calls there too, on the same
+        // `wcml-scotland-glasgow` segment, so `wcml-scotland` and
+        // `lumo-euston-stirling` now share it.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -3437,13 +3441,19 @@ mod tests {
                 "tpe-anglo-scottish".to_string(),
                 "scotrail-argyle".to_string(),
                 "wcml-scotland".to_string(),
+                "lumo-euston-stirling".to_string(),
             ])
         );
         for m in &matches {
+            let shared = m.line.id == "wcml-scotland" || m.line.id == "lumo-euston-stirling";
             assert_eq!(
                 m.scope,
-                MatchScope::ExclusiveSegment,
-                "{} should be ExclusiveSegment",
+                if shared {
+                    MatchScope::SharedSegment
+                } else {
+                    MatchScope::ExclusiveSegment
+                },
+                "{} has the wrong scope",
                 m.line.id
             );
         }
@@ -10002,8 +10012,24 @@ mod tests {
         );
         let matches = lines_affected_by(&inc, &lines, &registry);
         let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
-        assert_eq!(matched_ids, HashSet::from(["scotrail-argyle".to_string()]));
-        assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
+        // Lumo's London Euston-Stirling service also calls at Whifflet and
+        // reuses this segment name, so the segment is now shared between the
+        // two lines.
+        assert_eq!(
+            matched_ids,
+            HashSet::from([
+                "scotrail-argyle".to_string(),
+                "lumo-euston-stirling".to_string()
+            ])
+        );
+        for m in &matches {
+            assert_eq!(
+                m.scope,
+                MatchScope::SharedSegment,
+                "{} should be SharedSegment",
+                m.line.id
+            );
+        }
     }
 
     // Task 10.9 (ScotRail West Highland Line, Oban arm): this line's own
