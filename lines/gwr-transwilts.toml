@@ -140,7 +140,15 @@ segment = "gwr-transwilts"
 crs = "TRO"
 role = "major"
 segment = "gwr-transwilts"
+
 # Trowbridge. Real shared waypoint with gwr-wessex-main.toml/
 # gwr-heart-of-wessex.toml (formerly gwr-bristol-suburban.toml, before that
 # file's later split), kept as station overlap only — see comment above.
-# This task's own scope ends here.
+
+# Melksham trains run on to Westbury over the shared Wessex Main Line
+# segment (Swindon-Westbury calls on every date checked).
+[[stations]]
+crs = "WSB"
+tiploc = "WSTBRYW"
+role = "junction"
+segment = "gwr-westbury-castle-cary"

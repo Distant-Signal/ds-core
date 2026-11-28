@@ -6494,6 +6494,8 @@ mod tests {
     // junction (en.wikipedia.org/wiki/Castle_Cary_railway_station's own
     // quote covers this line too), and it reuses `gwr-westbury-castle-cary`
     // verbatim for its own WSB row — a real three-way SharedSegment now.
+    // gwr-transwilts.toml is a fourth participant: Melksham trains run on to
+    // Westbury, so it lists WSB on the same segment.
     #[test]
     fn gwr_westbury_castle_cary_trunk_incident_propagates_to_heart_of_wessex() {
         let lines = load_all_lines();
@@ -6513,6 +6515,7 @@ mod tests {
                 "gwr-west-of-england".to_string(),
                 "gwr-heart-of-wessex".to_string(),
                 "gwr-wessex-main".to_string(),
+                "gwr-transwilts".to_string(),
             ])
         );
         for m in &matches {
