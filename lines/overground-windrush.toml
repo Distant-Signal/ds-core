@@ -10,6 +10,10 @@ sample_stations = ["HHY", "SQE", "NWX", "CYP", "WCY", "CLJ"]
 # 30 days).
 match_keywords = ["Windrush line"]
 
+[crs_aliases]
+XHZ = "HHY"
+XIC = "CNN"
+
 # Former East London line (extended). Core from the shared Canonbury
 # curve down to Surrey Quays, then four branches: New Cross (direct); a
 # New Cross Gate shared sub-trunk out to Sydenham, which itself splits

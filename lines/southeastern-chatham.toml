@@ -225,6 +225,12 @@ segment = "chatham-maidstone-victoria"
 # identical VIC-BKJ approach - see REVIEW FIX above.
 
 [[stations]]
+crs = "BRX"
+role = "minor"
+segment = "chatham-maidstone-victoria"
+# Brixton.
+
+[[stations]]
 crs = "HNH"
 role = "major"
 segment = "chatham-maidstone-victoria"
@@ -507,6 +513,12 @@ segment = "chatham-deal"
 # route-geography comment above for why a second DVP entry would corrupt
 # `stations_between()`'s index-based slicing for the existing
 # `chatham-dover` branch.
+
+[[stations]]
+crs = "SEG"
+role = "minor"
+segment = "chatham-dover"
+# Selling (Faversham to Canterbury West direct line).
 
 [[stations]]
 crs = "CBE"

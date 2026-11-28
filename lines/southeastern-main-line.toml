@@ -251,6 +251,12 @@ segment = "seml-orpington-branch"
 # North) diverges here; not covered by this catalogue.
 
 [[stations]]
+crs = "ESD"
+role = "minor"
+segment = "seml-orpington-branch"
+# Elmstead Woods.
+
+[[stations]]
 crs = "CIT"
 role = "minor"
 segment = "seml-orpington-branch"
@@ -275,9 +281,33 @@ role = "major"
 segment = "seml-orpington-branch"
 
 [[stations]]
+crs = "CLD"
+role = "minor"
+segment = "seml-weald"
+# Chelsfield.
+
+[[stations]]
+crs = "KCK"
+role = "minor"
+segment = "seml-weald"
+# Knockholt.
+
+[[stations]]
+crs = "DNG"
+role = "minor"
+segment = "seml-weald"
+# Dunton Green.
+
+[[stations]]
 crs = "SEV"
 role = "major"
 segment = "seml-weald"
+
+[[stations]]
+crs = "HLB"
+role = "minor"
+segment = "seml-weald"
+# Hildenborough.
 
 [[stations]]
 crs = "TON"

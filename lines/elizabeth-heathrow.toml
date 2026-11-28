@@ -29,8 +29,9 @@ WHX = "ZLW"
 # Heathrow to the central section, ordered west to east. Diverges from the
 # Reading arm at Hayes & Harlington, so it shares `elizabeth-trunk-west` and
 # `elizabeth-central` with `elizabeth-line`. Terminal 4 (HAF) is a spur off
-# Terminal 2 & 3 rather than a through station, so it isn't in the ordered
-# list; Terminal 5 stands as the western terminus.
+# the T2 & 3 to T5 line at HXX rather than a through station; it is listed
+# after HXX as its own terminus, on its own narrow segment. Terminal 5 stands
+# as the western terminus.
 #
 # Most services continue east of Whitechapel to Abbey Wood over
 # `elizabeth-south-east`; that section is listed on `elizabeth-line`.
@@ -44,6 +45,12 @@ crs = "HXX"
 role = "major"
 segment = "elizabeth-heathrow"
 # Terminal 4 (HAF) branches here
+
+[[stations]]
+crs = "HAF"
+role = "terminus"
+segment = "elizabeth-heathrow-t4"
+# Heathrow Terminal 4 (spur off the T2 & 3 to T5 line at HXX).
 
 [[stations]]
 crs = "HAY"
