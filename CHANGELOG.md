@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.18.5 (2026-11-28)
+
+A patch: one data-only migration (DS-638); no grants or ACL change, no Rust API change, nothing breaking.
+
+- Clear the unused users.discord_id values (#116): `UPDATE users SET discord_id = NULL WHERE discord_id IS NOT NULL`. Account continuity is off in production, so the api neither writes nor reads the column; the stored ids are personal data nothing uses. The column and its unique partial index `users_discord_id_key` stay until a later contract migration drops them once the api code that mentions them is gone.
+
+**Consumers**: none. Nothing reads `users.discord_id` for matching any more.
+
+**Migrations** (1): `20261128100000_users_discord_id_clear.sql`. Data only, so no contract header: it takes row locks on the rows it changes (2 of 7 users in production), is idempotent, and `SET LOCAL lock_timeout` guards it.
+
+**Grants**: none. The Redis ACL is unchanged.
+
 ## v0.18.4 (2026-11-27)
 
 A patch: the secret box write-format flip (DS-615 stage 2, DS-638); a behaviour change in `ds-runtime` with no migration, grants or ACL change, and no breaking Rust API.
