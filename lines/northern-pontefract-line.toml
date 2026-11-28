@@ -244,8 +244,11 @@ role = "minor"
 segment = "northern-pontefract-goole"
 # Rawcliffe.
 
+# Goole is also where `northern-doncaster-hull.toml` meets the Selby - Hull line
+# from the Thorne side. The two routes only meet at the station, so it carries
+# a narrow shared junction segment, not the Pontefract - Goole segment.
 [[stations]]
 crs = "GOO"
 role = "terminus"
-segment = "northern-pontefract-goole"
+segment = "northern-goole-junction"
 # Goole.
