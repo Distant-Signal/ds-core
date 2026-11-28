@@ -74,6 +74,11 @@ operators = ["NT"]
 # `northern-clc-warrington` segment is exclusive throughout, aside from the
 # HNX station overlap noted above.
 #
+# Update (2026-11): Deansgate, Manchester Oxford Road and Manchester
+# Piccadilly carry the shared `northern-castlefield` segment, because the
+# Northern Blackpool North trains (`northern-blackpool.toml`) run over the same
+# Castlefield corridor to Salford Crescent.
+#
 # CRS codes: every code below cross-checked against
 # `https://ds.cursed.solutions/api/stations`, 2026-09-21; no discrepancies.
 # TIPLOCs omitted throughout (none confirmed to a second source this
@@ -107,6 +112,14 @@ destination_crs_filter = ["WAC", "MCO", "MAN"]
 # Hill/Mossley Hill/West Allerton/Hunts Cross/Halewood added review2,
 # 2026-09-21, each cross-checked via its own Wikipedia succession box and
 # CRS-verified live against https://ds.cursed.solutions/api/stations).
+
+# The timetable (CIF) gives Liverpool South Parkway's high-level platforms
+# (the Northern trains' ones) their own TIPLOC and CRS (ALERTN is ALE, not LPY).
+# The alias only lets the schedule line population and train membership see
+# the line's trains calling there (lines/SCHEMA.md).
+[crs_aliases]
+ALE = "LPY"
+
 [[stations]]
 crs = "LIV"
 role = "terminus"
@@ -248,17 +261,17 @@ segment = "northern-clc-warrington"
 [[stations]]
 crs = "DGT"
 role = "minor"
-segment = "northern-clc-warrington"
+segment = "northern-castlefield"
 # Deansgate.
 
 [[stations]]
 crs = "MCO"
 role = "minor"
-segment = "northern-clc-warrington"
+segment = "northern-castlefield"
 # Manchester Oxford Road -- some workings' own genuine terminus; see the
 # `destination_crs_filter` note above.
 
 [[stations]]
 crs = "MAN"
 role = "terminus"
-segment = "northern-clc-warrington"
+segment = "northern-castlefield"

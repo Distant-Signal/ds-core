@@ -43,30 +43,20 @@ delay_threshold_minutes = 10
 # Manchester-Preston line continues northwest to Preston" (a curve added at
 # Bolton in 1888 "allowed trains to run between the Preston and Blackburn
 # lines without needing to reverse in the station"). `lines/northern-
-# blackpool.toml` (Manchester Victoria - Bolton - Preston - Blackpool North)
-# is exactly that Manchester-Preston line, and it already tags its own MCV
-# entry with the `northern-manchester` segment shared with `northern.toml`.
-# This is genuine confirmed track-sharing, not just both routes touching
-# Manchester (per the `xc-manchester.toml` precedent this catalogue follows:
-# "station overlap is fine, segment-sharing is a deliberate choice"), so
-# this file's own MCV entry joins that same `northern-manchester` segment
-# rather than inventing a new name, making it a three-way shared trunk
-# (`northern`, `northern-blackpool`, `northern-clitheroe`).
+# blackpool.toml` (Manchester - Salford Crescent - Bolton - Preston - Blackpool
+# North) is that Manchester-Preston line. Its trains no longer start at
+# Manchester Victoria (they run from Manchester Piccadilly, Oxford Road and
+# Deansgate over the Ordsall Chord to Salford Crescent), so the
+# `northern-manchester` hub at MCV is now shared with `northern.toml` only.
 #
-# Per SCHEMA.md's shared-trunk rule of thumb the junction station belongs to
-# the shared segment and the exclusive segment starts at the next station.
-# `northern-blackpool.toml` already models this coarsely - only MCV itself
-# carries the shared name, with its own exclusive segment starting at the
-# very next station (Salford Crescent) despite real shared track continuing
-# physically as far as Bolton. This file follows that same established
-# precedent rather than re-litigating it (which would require touching
-# `northern-blackpool.toml`, out of scope for this task): the exclusive
-# `northern-clitheroe` segment starts at Salford Central, the station
-# immediately after MCV, and includes Bolton itself even though physical
-# track-sharing with the Blackpool/Preston line continues that far - Bolton
-# appears in both files under different (non-shared) segment names, which is
-# station-level overlap, not segment-sharing, consistent with the
-# `xc-manchester.toml` precedent.
+# Per SCHEMA.md's shared-trunk rule of thumb the junction stations belong to
+# the shared segment and the exclusive segment starts at the next station:
+# Salford Crescent and Bolton, the two ends of the track this line shares
+# with the Blackpool/Preston line, carry the shared `northern-bolton-trunk`
+# segment in both files (the Blackpool trains run through Salford Crescent to
+# Bolton without stopping between), and the exclusive `northern-clitheroe`
+# segment resumes at Hall i' th' Wood after Bolton. Salford Central stays on
+# the exclusive segment (the Blackpool trains do not use it).
 #
 # --- Manchester Victoria hub: other overlaps checked, no further sharing ---
 # `northern-calder-valley.toml` (Task 8.2) also terminates at MCV; its own
@@ -122,15 +112,14 @@ segment = "northern-clitheroe"
 [[stations]]
 crs = "SLD"
 role = "junction"
-segment = "northern-clitheroe"
-# Salford Crescent - physical track-sharing with the Blackpool/Preston line
-# continues from here to Bolton, but no segment is shared; see the
-# top-of-file comment.
+segment = "northern-bolton-trunk"
+# Salford Crescent - track shared with the Blackpool/Preston line from here
+# to Bolton; see the top-of-file comment.
 
 [[stations]]
 crs = "BON"
 role = "junction"
-segment = "northern-clitheroe"
+segment = "northern-bolton-trunk"
 # Bolton - the Manchester-Preston (Blackpool line) route diverges northwest
 # from here; this line continues northeast towards Blackburn.
 

@@ -77,7 +77,14 @@ match_keywords = ["Merseyrail Northern Line"]
 # the other two) and then Kirkdale (Ormskirk vs. Kirkby), run underground
 # through central Liverpool, and continue south to Hunts Cross.
 
+# The timetable (CIF) gives the Northern line's Moorfields platforms their own
+# TIPLOC and CRS (MORFNL is XMR, not MRF). The alias only lets the schedule line
+# population and train membership see its trains calling there (lines/SCHEMA.md).
+[crs_aliases]
+XMR = "MRF"
+
 # --- Southport branch (Southport towards the Sandhills junction) ---
+
 [[stations]]
 crs = "SOP"
 role = "terminus"

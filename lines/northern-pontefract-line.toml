@@ -100,7 +100,7 @@ operators = ["NT"]
 # genuinely exclusive to this file.
 sample_stations = ["LDS", "WKF", "PFM", "GOO"]
 destination_crs_filter = ["LDS", "GOO"]
-match_keywords = ["Pontefract line", "Pontefract Line"]
+match_keywords = ["Pontefract line"]
 # The line's own branded/article name. Grepped clean against every other
 # file's own `match_keywords` before adding.
 

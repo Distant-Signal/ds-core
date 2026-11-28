@@ -58,39 +58,25 @@ delay_threshold_minutes = 10
 # `tiploc` confirmed to a second source for any of the 10, so none is
 # included.
 #
-# FLAGGED FOR MANUAL REVIEW, not resolved by this task: SPT (Stockport) was
-# already listed as the second stop after MAN before this task, but the
-# schedule audit above indicates the dominant (32/34) Manchester
-# Piccadilly-Sheffield stopping pattern runs via Ashburys and does not call
-# at Stockport at all - Stockport sits on a physically different route
-# (only 2/34 audited services), so SPT's current `role`/`segment`/position
-# here likely reflects that other, minority routing rather than the
-# Ashburys stopping pattern documented above. Not confident enough to
-# reposition, re-segment, or remove SPT without further research, so it is
-# left in its existing place unchanged; a future task should investigate
-# whether SPT needs its own segment/route distinction from the Ashburys
-# stations added here. Fetched 2026-09-01; audit and this comment
-# 2026-09-21.
+# Stockport (SPT) was removed (2026-11): only about 5 of the line's trains a
+# day call there; the stopping pattern runs Manchester Piccadilly - Ashburys -
+# Belle Vue - Reddish North and does not touch Stockport, which sits on a
+# physically different route. Manchester Piccadilly and Ashburys are on
+# `northern-guide-bridge`, the same track `northern-glossop-hadfield.toml` and
+# `northern-rose-hill.toml` use; Ashburys is where this line leaves it
+# (shared-trunk rule: the junction stays on the shared segment), so this
+# file's own exclusive segment starts at Belle Vue.
+
 [[stations]]
 crs = "MAN"
 role = "terminus"
-segment = "northern-hope-valley"
-
-[[stations]]
-crs = "SPT"
-role = "junction"
-segment = "northern-hope-valley"
-# Stockport - pre-existing entry, position not re-derived by this task. See
-# the FLAGGED FOR MANUAL REVIEW comment above: the schedule audit suggests
-# this station belongs to a different, minority physical routing than the
-# Ashburys stations added below, not the dominant Ashburys stopping
-# pattern. Left in place rather than guessed at.
+segment = "northern-guide-bridge"
 
 [[stations]]
 crs = "ABY"
-role = "minor"
-segment = "northern-hope-valley"
-# Ashburys.
+role = "junction"
+segment = "northern-guide-bridge"
+# Ashburys -- where the Hope Valley route leaves the Guide Bridge route.
 
 [[stations]]
 crs = "BLV"

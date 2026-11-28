@@ -193,10 +193,11 @@ segment = "northern-durham-coast"
 # this line's own service tiers (see the frequency note above).
 
 [[stations]]
-crs = "STK"
+crs = "SEC"
 role = "minor"
 segment = "northern-durham-coast"
-# Stockton -- called at by both of this line's own service tiers.
+# Seaton Carew -- called at by the all-stations service (36 Northern calls a
+# weekday, 33 on a Sunday), between Hartlepool and Billingham.
 
 [[stations]]
 crs = "BIL"
@@ -206,6 +207,12 @@ segment = "northern-durham-coast"
 # this line still follows between Hartlepool and Stockton; only the
 # slower, all-stations service is confirmed to call here (not named in the
 # fast service's own explicit calling-point list above).
+
+[[stations]]
+crs = "STK"
+role = "minor"
+segment = "northern-durham-coast"
+# Stockton -- called at by both of this line's own service tiers.
 
 [[stations]]
 crs = "TBY"
