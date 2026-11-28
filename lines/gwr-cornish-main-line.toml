@@ -190,6 +190,21 @@ segment = "xc-south-west"
 # cross-country.toml (no tiploc set there either).
 
 [[stations]]
+crs = "EXT"
+role = "minor"
+segment = "xc-south-west"
+
+[[stations]]
+crs = "MBT"
+role = "minor"
+segment = "xc-south-west"
+
+[[stations]]
+crs = "SCS"
+role = "minor"
+segment = "xc-south-west"
+
+[[stations]]
 crs = "DWW"
 role = "minor"
 segment = "xc-south-west"

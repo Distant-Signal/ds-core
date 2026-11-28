@@ -46,6 +46,12 @@ match_keywords = ["Cotswold Line"]
 minor_delays_pct = 0.30
 delay_threshold_minutes = 10
 
+# Worcestershire Parkway's GW platforms carry their own CIF TIPLOC (WORCPHL)
+# and CRS (WPH); WOP is the catalogue CRS (XC calls WORCPWY). Schedule
+# membership only (see lines/SCHEMA.md).
+[crs_aliases]
+WPH = "WOP"
+
 # --- Segment naming (read gwr-main-line.toml's own comment block first) ---
 #
 # `gwr-trunk-paddington` is the shared-trunk segment name established by

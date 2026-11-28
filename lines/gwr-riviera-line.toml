@@ -105,6 +105,21 @@ segment = "xc-south-west"
 # gwr-cornish-main-line.toml — see segment-naming comment above.
 
 [[stations]]
+crs = "EXT"
+role = "minor"
+segment = "xc-south-west"
+
+[[stations]]
+crs = "MBT"
+role = "minor"
+segment = "xc-south-west"
+
+[[stations]]
+crs = "SCS"
+role = "minor"
+segment = "xc-south-west"
+
+[[stations]]
 crs = "DWW"
 role = "minor"
 segment = "xc-south-west"
