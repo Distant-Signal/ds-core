@@ -12,6 +12,11 @@ match_keywords = ["Gloucester to Newport"]
 minor_delays_pct = 0.30
 delay_threshold_minutes = 10
 
+# Tamworth's high-level platforms have their own CIF TIPLOC and CRS (TAH);
+# CrossCountry calls there and never at TAM, the code this line lists.
+[crs_aliases]
+TAH = "TAM"
+
 # Nottingham to Cardiff Central, ordered north-east to south-west. Shares the
 # spine's `xc-birmingham` hub and the `xc-west` trunk as far as Cheltenham
 # Spa, where it diverges for Gloucester while spine services carry on via

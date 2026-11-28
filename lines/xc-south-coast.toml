@@ -92,6 +92,15 @@ role = "junction"
 segment = "xc-birmingham"
 
 [[stations]]
+crs = "BHI"
+role = "minor"
+segment = "xc-south-coast"
+# Birmingham International: CrossCountry's south-coast trains call here
+# between Birmingham New Street and Coventry, like COV below it on this
+# file's own segment. (`wcml-birmingham.toml`'s `wcml-birmingham-branch`
+# runs on to Wolverhampton, which these trains do not, so it is not reused.)
+
+[[stations]]
 crs = "COV"
 role = "major"
 segment = "xc-south-coast"

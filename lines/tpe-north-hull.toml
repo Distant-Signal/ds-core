@@ -66,10 +66,10 @@ operators = [
 # header comment as belonging to a different North-route service -- this
 # file is that service. SBY and BUH are also on `northern-leeds-selby.toml` and
 # `lner-hull.toml`/`hull-trains.toml`; this file's own Selby-Hull stretch
-# runs non-stop through Eastrington/Howden/Wressle/Gilberdyke/Broomfleet/
-# Ferriby/Hessle, all of which `northern-leeds-selby.toml` already models as
-# genuine Northern-only calling points (not called at by TPE), so none of
-# them are added here. HUL is also on `northern-leeds-selby.toml`/
+# runs through Eastrington/Wressle/Gilberdyke/Broomfleet/Ferriby/Hessle,
+# which `northern-leeds-selby.toml` already models as genuine Northern-only
+# calling points (not called at by TPE), so none of them are added here;
+# Howden, which a few TPE trains do call at, is. HUL is also on `northern-leeds-selby.toml`/
 # `lner-hull.toml`/`hull-trains.toml`. All station-overlap only.
 #
 # CRS codes: LEG, SYB, SBY, BUH, HUL cross-checked against
@@ -153,13 +153,21 @@ segment = "tpe-north-hull"
 # station-overlap only.
 
 [[stations]]
+crs = "HOW"
+role = "minor"
+segment = "tpe-north-hull"
+# Howden: a few TransPennine trains a day call here (the timetable shows 5
+# a day); Hull Trains and LNER call here too. CRS as in
+# `northern-leeds-selby.toml`.
+
+[[stations]]
 crs = "BUH"
 role = "minor"
 segment = "tpe-north-hull"
 # Brough -- CRS reused verbatim from `northern-leeds-selby.toml`. This
-# service runs non-stop through Eastrington, Howden, Wressle, Gilberdyke,
-# Broomfleet, Ferriby and Hessle (all genuine Northern-only calling points
-# per `northern-leeds-selby.toml`'s own sourcing) -- deliberately not added.
+# service runs through Eastrington, Wressle, Gilberdyke, Broomfleet,
+# Ferriby and Hessle (all genuine Northern-only calling points per
+# `northern-leeds-selby.toml`'s own sourcing) -- deliberately not added.
 
 [[stations]]
 crs = "HUL"

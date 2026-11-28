@@ -42,6 +42,11 @@ sample_stations = ["EDB", "NCL", "YRK", "LDS", "BHM", "BRI", "EXD"]
 minor_delays_pct = 0.30
 delay_threshold_minutes = 10
 
+# Tamworth's high-level platforms have their own CIF TIPLOC and CRS (TAH);
+# CrossCountry calls there and never at TAM, the code this line lists.
+[crs_aliases]
+TAH = "TAM"
+
 # The Aberdeen/Edinburgh - Penzance spine, ordered north to south, covering the
 # section XC runs end to end. The four arms are separate definitions sharing
 # the XC operator code and the `xc-birmingham` hub segment: `xc-manchester`,
@@ -354,6 +359,13 @@ crs = "TAU"
 tiploc = "TAUNTON"
 role = "minor"
 segment = "xc-south-west"
+
+[[stations]]
+crs = "TVP"
+role = "minor"
+segment = "xc-south-west"
+# Tiverton Parkway: between Taunton and Exeter St Davids, on the same track
+# as `gwr-west-of-england.toml`'s TVP row.
 
 [[stations]]
 crs = "EXD"
