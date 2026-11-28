@@ -107,9 +107,34 @@ segment = "tfw-maesteg"
 [[stations]]
 crs = "BGN"
 tiploc = "BRGEND"
-role = "terminus"
+role = "junction"
 segment = "tfw-maesteg"
-# Bridgend: this line's own southern terminus, and the point of the current
+# Bridgend: the Maesteg branch leaves the South Wales Main Line here, and the
+# point of the current
 # through-service's reversal/continuation onto the South Wales Main Line
 # towards Cardiff Central and (since December 2024) `tfw-ebbw-vale.toml`'s
 # own Ebbw Vale Town branch. See the overlap note above.
+
+# Bridgend - Cardiff: the Maesteg trains run on over the South Wales Main Line
+# through Pencoed, Llanharan and Pontyclun (57-60 AW trains a weekday call at
+# each). A segment of its own: `gwr-south-wales.toml`'s one segment spans the
+# whole line to Swansea, so sharing it would pull every incident on it onto
+# this line (the baseline records the overlap).
+[[stations]]
+crs = "PCD"
+role = "minor"
+segment = "tfw-maesteg-pontyclun"
+# Pencoed.
+
+[[stations]]
+crs = "LLR"
+role = "minor"
+segment = "tfw-maesteg-pontyclun"
+# Llanharan.
+
+[[stations]]
+crs = "PYC"
+role = "minor"
+segment = "tfw-maesteg-pontyclun"
+# Pontyclun: where the Ebbw Vale through trains and this line's Cardiff
+# trains leave the stretch modelled here (the line is not extended to CDF).

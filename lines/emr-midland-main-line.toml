@@ -160,6 +160,24 @@ segment = "emr-mml-central"
 # identical reasoning for its Sheffield overlap with CrossCountry.
 
 [[stations]]
+crs = "SYS"
+role = "minor"
+segment = "emr-mml-central"
+# Syston.
+
+[[stations]]
+crs = "SIL"
+role = "minor"
+segment = "emr-mml-central"
+# Sileby.
+
+[[stations]]
+crs = "BWS"
+role = "minor"
+segment = "emr-mml-central"
+# Barrow-upon-Soar.
+
+[[stations]]
 crs = "LBO"
 role = "minor"
 segment = "emr-mml-central"

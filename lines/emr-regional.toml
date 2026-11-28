@@ -114,6 +114,12 @@ delay_threshold_minutes = 10
 # `crates/aggregator/src/matcher.rs` confirming both lines independently
 # match a Stockport incident without over-propagating (mirrors
 # `emr_rural_branches_poacher_line_and_emr_regional_both_match_grantham_without_over_propagating`).
+# The timetable (CIF) gives Liverpool South Parkway's high-level platforms their
+# own CRS (ALERTN is ALE, not LPY), and EM trains call there. Only the schedule
+# line population and train membership read this (see lines/SCHEMA.md).
+[crs_aliases]
+ALE = "LPY"
+
 [[stations]]
 crs = "LIV"
 role = "terminus"

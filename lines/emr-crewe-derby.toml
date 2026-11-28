@@ -195,6 +195,14 @@ segment = "emr-mml-derby"
 # an incident at any of them still matches `emr-midland-main-line.toml`
 # independently via StationHit regardless of this choice.
 [[stations]]
+crs = "SPO"
+role = "minor"
+segment = "emr-crewe-derby-nottingham"
+# Spondon: EM trains between Derby and Long Eaton call here (35-36 a
+# weekday). Same segment as this file's Long Eaton; not shared with
+# `emr-derwent-valley.toml`'s Spondon (see the ruling there).
+
+[[stations]]
 crs = "LGE"
 role = "minor"
 segment = "emr-crewe-derby-nottingham"

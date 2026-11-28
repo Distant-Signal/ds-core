@@ -29,7 +29,7 @@ operators = ["AW"]
 # two genuine termini, not invented endpoints.
 
 sample_stations = ["EBB", "PYE", "NWP", "CDF"]
-destination_crs_filter = ["EBB", "NWP", "CDF"]
+destination_crs_filter = ["EBB", "NWP", "CDF", "MST"]  # MST: through trains to Maesteg via Pontyclun
 # The line's three genuine termini (one shared origin, two alternating
 # destinations at the Newport/Cardiff end).
 
