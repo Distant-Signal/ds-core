@@ -276,7 +276,7 @@ segment = "scotrail-cathcart-newton-branch"
 [[stations]]
 crs = "NTN"
 role = "terminus"
-segment = "scotrail-cathcart-newton-branch"
+segment = "scotrail-newton-junction"
 # Newton: also a physical junction with the Argyle Line's Hamilton branch
 # and the West Coast Main Line -- see the segment-naming coordination note
 # above.

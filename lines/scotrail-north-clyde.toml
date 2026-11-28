@@ -163,6 +163,11 @@ delay_threshold_minutes = 4
 
 # --- West end: Milngavie branch, West Trunk, Balloch/Helensburgh branch ---
 
+# The timetable gives the Queen Street Low Level platforms their own CRS,
+# GQL, for the stop `[[stations]]` lists as GLQ.
+[crs_aliases]
+GQL = "GLQ"
+
 [[stations]]
 crs = "PTK"
 role = "junction"
@@ -234,6 +239,29 @@ role = "terminus"
 segment = "scotrail-north-clyde-milngavie-branch"
 
 [[stations]]
+crs = "DMC"
+role = "minor"
+segment = "scotrail-north-clyde-west-approach"
+# Drumchapel: first station on the via-Singer route past the Westerton
+# fork (Westerton to Drumchapel to Drumry to Singer to Dalmuir; every
+# Dalmuir train calls here).
+
+[[stations]]
+crs = "DMY"
+role = "minor"
+segment = "scotrail-north-clyde-west-approach"
+# Drumry: continuation of the via-Singer route past the Westerton/
+# Milngavie-branch fork (Wikipedia succession template: previous
+# Drumchapel, next Singer).
+
+[[stations]]
+crs = "SIN"
+role = "minor"
+segment = "scotrail-north-clyde-west-approach"
+# Singer: last station on the via-Singer route before Dalmuir (Wikipedia
+# succession box: previous Drumry, next Dalmuir).
+
+[[stations]]
 crs = "JOR"
 role = "minor"
 segment = "scotrail-north-clyde-west-approach"
@@ -262,21 +290,6 @@ segment = "scotrail-north-clyde-west-approach"
 # Clydebank: last station on the via-Yoker route before it rejoins the
 # via-Singer route at Dalmuir (Wikipedia succession box: previous Yoker,
 # next Dalmuir).
-
-[[stations]]
-crs = "DMY"
-role = "minor"
-segment = "scotrail-north-clyde-west-approach"
-# Drumry: continuation of the via-Singer route past the Westerton/
-# Milngavie-branch fork (Wikipedia succession template: previous
-# Drumchapel, next Singer -- Drumchapel itself not individually verified).
-
-[[stations]]
-crs = "SIN"
-role = "minor"
-segment = "scotrail-north-clyde-west-approach"
-# Singer: last station on the via-Singer route before Dalmuir (Wikipedia
-# succession box: previous Drumry, next Dalmuir).
 
 [[stations]]
 crs = "DMR"
@@ -309,6 +322,13 @@ segment = "scotrail-north-clyde-west-trunk"
 # Bowling: same reasoning as Kilpatrick above (Wikipedia succession box:
 # previous Kilpatrick, next Dumbarton East -- Dumbarton East itself not
 # individually verified).
+
+[[stations]]
+crs = "DBE"
+role = "minor"
+segment = "scotrail-north-clyde-west-trunk"
+# Dumbarton East: between Bowling and Dumbarton Central (every Helensburgh
+# and Balloch train calls here).
 
 [[stations]]
 crs = "DBC"
@@ -421,6 +441,25 @@ segment = "scotrail-north-clyde-core"
 # --- East end: Springburn spur, Airdrie branch ---
 
 [[stations]]
+crs = "DST"
+role = "minor"
+segment = "scotrail-north-clyde-bellgrove-springburn"
+# Duke Street: Bellgrove to Alexandra Parade.
+
+[[stations]]
+crs = "AXP"
+role = "minor"
+segment = "scotrail-north-clyde-bellgrove-springburn"
+# Alexandra Parade.
+
+[[stations]]
+crs = "BNL"
+role = "minor"
+segment = "scotrail-north-clyde-bellgrove-springburn"
+# Barnhill: served on the Bellgrove to Springburn route only (not the
+# Cumbernauld line, which runs Springburn to Robroyston directly).
+
+[[stations]]
 crs = "SPR"
 role = "terminus"
 segment = "scotrail-north-clyde-springburn-spur"
@@ -430,6 +469,48 @@ segment = "scotrail-north-clyde-springburn-spur"
 # integration merge), which reuses this exact `scotrail-north-clyde-
 # springburn-spur` segment name for its own SPR row -- a genuine
 # SharedSegment pair, since this segment covers only this one station.
+
+[[stations]]
+crs = "CAY"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Carntyne.
+
+[[stations]]
+crs = "SLS"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Shettleston.
+
+[[stations]]
+crs = "GAR"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Garrowhill.
+
+[[stations]]
+crs = "EST"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Easterhouse.
+
+[[stations]]
+crs = "BAI"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Baillieston.
+
+[[stations]]
+crs = "CBS"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Coatbridge Sunnyside.
+
+[[stations]]
+crs = "COA"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Coatdyke.
 
 [[stations]]
 crs = "ADR"

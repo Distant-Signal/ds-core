@@ -142,6 +142,31 @@ role = "minor"
 segment = "scotrail-ayrshire-glasgow-ayr"
 
 [[stations]]
+crs = "MIN"
+role = "minor"
+segment = "scotrail-ayrshire-glasgow-ayr"
+
+[[stations]]
+crs = "HOZ"
+role = "minor"
+segment = "scotrail-ayrshire-glasgow-ayr"
+
+[[stations]]
+crs = "LHW"
+role = "minor"
+segment = "scotrail-ayrshire-glasgow-ayr"
+
+[[stations]]
+crs = "GLG"
+role = "minor"
+segment = "scotrail-ayrshire-glasgow-ayr"
+
+[[stations]]
+crs = "DLY"
+role = "minor"
+segment = "scotrail-ayrshire-glasgow-ayr"
+
+[[stations]]
 crs = "KWN"
 role = "junction"
 segment = "scotrail-ayrshire-glasgow-ayr"
