@@ -259,6 +259,10 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let mut findings = checks::validate_identity(&lines);
+    findings.extend(checks::validate_opens(
+        &lines,
+        common::config::catalogue_date(chrono::Utc::now()),
+    ));
     findings.extend(checks::validate_lines(&lines, &reference));
     findings.extend(segment_sharing::validate(&args.lines_dir, &lines));
     findings.extend(checks::validate_pass_through(

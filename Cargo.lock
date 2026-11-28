@@ -763,6 +763,7 @@ name = "ds-lines"
 version = "0.18.6"
 dependencies = [
  "anyhow",
+ "chrono",
  "common",
  "serde_json",
 ]
@@ -1685,6 +1686,7 @@ name = "line-catalogue-validator"
 version = "0.18.6"
 dependencies = [
  "anyhow",
+ "chrono",
  "clap",
  "common",
  "csv",

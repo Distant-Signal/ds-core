@@ -1048,9 +1048,28 @@ pub struct LineDefinition {
     /// an operator with this line). See `lines/SCHEMA.md`.
     #[serde(default)]
     pub trunk_for: Vec<String>,
+    /// The London date the line opens to the public, for a line defined
+    /// before its route opens (`lines/SCHEMA.md`, "Lines that have not
+    /// opened"). `None`, every line until one sets it, is open. The
+    /// catalogue loaders (`ds_lines::embedded`, `ds_lines::parse_lines`)
+    /// leave out a line whose date is still to come ([`Self::is_open`]), so
+    /// no service matches, samples, reports or lists it; only
+    /// `line-catalogue-validator` and the `*_unfiltered` loaders see it.
+    /// A quoted `"YYYY-MM-DD"` string in the TOML. Never serialised when
+    /// `None`, so every existing line serialises as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens: Option<NaiveDate>,
 }
 
 impl LineDefinition {
+    /// Whether the line is open on London date `today`: it has no
+    /// [`Self::opens`], or that date is `today` or earlier. A line that
+    /// opens tomorrow is not open today; one that opens today is open from
+    /// London midnight.
+    pub fn is_open(&self, today: NaiveDate) -> bool {
+        self.opens.is_none_or(|opens| opens <= today)
+    }
+
     pub fn from_file(path: &Path) -> Result<Self> {
         Self::from_toml(&std::fs::read_to_string(path)?, path)
     }
@@ -2407,6 +2426,8 @@ impl From<CustomLine> for LineDefinition {
             pass_through: Vec::new(),
             crs_aliases: BTreeMap::new(),
             trunk_for: Vec::new(),
+            // A user's own line is theirs from the moment they make it.
+            opens: None,
         }
     }
 }
