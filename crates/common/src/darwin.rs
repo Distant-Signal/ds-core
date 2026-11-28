@@ -8,8 +8,9 @@
 //! (`uR`, and the same shapes in a snapshot's `sR`):
 //!
 //! - `schedule`: the service's identity (RID, UID, SSD, operator, headcode)
-//!   and each location's planned platform and cancelled flag ([`Service`],
-//!   [`ScheduleCall`]);
+//!   and each location's public times and cancelled flag ([`Service`],
+//!   [`ScheduleCall`]); a schedule message carries no platform, so
+//!   [`ScheduleCall::planned_platform`] stays empty by design;
 //! - `TS` (train status): each location's current platform with its
 //!   confirmed and suppressed flags, and its forecasts and actuals
 //!   ([`StatusCall`]);
@@ -82,7 +83,12 @@ pub struct ScheduleCall {
     /// Public times, `HH:MM`.
     pub pta: Option<String>,
     pub ptd: Option<String>,
-    /// Darwin's planned platform (`plat`).
+    /// Always `None` in practice: Darwin schedule messages carry no platform
+    /// (measured over 14,191 schedule elements), so there is no `plat` to
+    /// read here. The Push Port gives a platform only on train-status
+    /// updates ([`Platform`], with its `platsup`/`cisPlatsup` flags); the
+    /// booked platform comes from the CIF timetable
+    /// (`schedule_calling_points_full.platform`).
     pub planned_platform: Option<String>,
     /// The call is cancelled (`can`).
     pub cancelled: bool,

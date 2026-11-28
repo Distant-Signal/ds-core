@@ -476,6 +476,10 @@ pub struct DarwinCall {
     pub wta: String,
     pub wtd: String,
     pub wtp: String,
+    /// Stored from the schedule message's platform, which Darwin does not
+    /// send, so this is `NULL` by design. The live platform is `platform`
+    /// (train-status updates); the booked platform is the CIF timetable's
+    /// (`schedule_calling_points_full.platform`).
     pub planned_platform: Option<String>,
     pub is_cancelled: bool,
     pub platform: Option<String>,
