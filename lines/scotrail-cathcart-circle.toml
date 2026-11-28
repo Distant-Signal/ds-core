@@ -276,7 +276,7 @@ segment = "scotrail-cathcart-newton-branch"
 [[stations]]
 crs = "NTN"
 role = "terminus"
-segment = "scotrail-cathcart-newton-branch"
+segment = "scotrail-newton-junction"
 # Newton: also a physical junction with the Argyle Line's Hamilton branch
 # and the West Coast Main Line -- see the segment-naming coordination note
 # above.
@@ -308,21 +308,22 @@ segment = "scotrail-cathcart-neilston-branch"
 # Patterton.
 
 [[stations]]
+crs = "BGY"
+role = "minor"
+segment = "scotrail-cathcart-neilston-branch"
+# Balgray: opened 27 September 2026, between Patterton and Neilston.
+
+[[stations]]
 crs = "NEI"
 role = "terminus"
 segment = "scotrail-cathcart-neilston-branch"
 # Neilston: real terminus today (the former continuation to Uplawmoor
-# closed 1962/1964, per the sourcing above). A new station, Balgray, is
-# under construction on this branch (expected opening September 2026 per
-# Wikipedia) -- not yet added here, as it does not exist as of this task.
+# closed 1962/1964, per the sourcing above).
 
 # === Scope boundaries (documented, not modelled) ===
 #
 # - Barrhead: NOT part of this cluster -- see the file-level comment
 #   above. Modelled in `scotrail-glasgow-south-western.toml` instead.
-# - Balgray (under construction, expected September 2026): not a live
-#   station yet, per the Global Constraints' current-operational-route
-#   scope.
 # - Newton's own further connections (Argyle Line Hamilton branch, West
 #   Coast Main Line): real, sourced, but no live cross-file overlap exists
 #   to reconcile today -- see the segment-naming coordination note above.

@@ -139,6 +139,11 @@ delay_threshold_minutes = 4
 # Wikipedia sourcing) and does not claim it here. `scotrail-north-
 # clyde.toml` documents this same open question from its own side.
 
+# The timetable gives the Argyle low-level platforms their own CRS, GCL
+# (Glasgow Central Low Level), for the stop `[[stations]]` lists as GLC.
+[crs_aliases]
+GCL = "GLC"
+
 # --- Central Glasgow low-level route ---
 
 [[stations]]
@@ -152,11 +157,6 @@ role = "minor"
 segment = "scotrail-argyle-core"
 
 [[stations]]
-crs = "AGS"
-role = "minor"
-segment = "scotrail-argyle-core"
-
-[[stations]]
 crs = "GLC"
 role = "major"
 segment = "scotrail-argyle-core"
@@ -165,6 +165,12 @@ segment = "scotrail-argyle-core"
 # Street Low Level. See the segment-naming coordination note above for why
 # this deliberately isn't shared with `scotrail-shotts.toml`/`scotrail-
 # ayrshire.toml`/`tpe-anglo-scottish.toml`'s own high-level GLC entries.
+# Timetable data calls this stop GCL (see `crs_aliases` above).
+
+[[stations]]
+crs = "AGS"
+role = "minor"
+segment = "scotrail-argyle-core"
 
 [[stations]]
 crs = "BDG"
@@ -444,6 +450,30 @@ segment = "scotrail-argyle-hamilton-circle"
 # Wikipedia's own succession box continues onward to Blantyre and, beyond
 # it, the East Kilbride Line, out of scope (see the scope-boundaries note
 # below).
+
+[[stations]]
+crs = "BLT"
+role = "minor"
+segment = "scotrail-argyle-hamilton-circle"
+# Blantyre: Hamilton West to Newton on the Hamilton Circle (every Argyle
+# train calls here).
+
+[[stations]]
+crs = "NTN"
+role = "junction"
+segment = "scotrail-newton-junction"
+# Newton: Argyle trains pass through; the Cathcart Circle Newton branch
+# ends here (`scotrail-cathcart-circle.toml` shares this junction segment).
+
+[[stations]]
+crs = "CBL"
+role = "junction"
+segment = "scotrail-cambuslang-junction"
+# Cambuslang: the Hamilton Circle returns to Glasgow through Rutherglen
+# (RUT, above); the Shotts line also calls here
+# (`scotrail-shotts.toml` shares this junction segment). Branch order: the
+# Hamilton leg runs HNC HNW BLT NTN CBL; the Larkhall branch (CTE, MEY,
+# LRH) leaves Hamilton Central, so there is no direct run from CBL to CTE.
 
 [[stations]]
 crs = "CTE"

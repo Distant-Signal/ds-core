@@ -170,6 +170,11 @@ delay_threshold_minutes = 10
 #    this, `scotrail_central_belt_edinburgh_throat_shared_incident_
 #    propagates`, is in `crates/aggregator/src/matcher.rs`.
 
+# The timetable gives the Queen Street Low Level platforms their own CRS,
+# GQL, for the stop `[[stations]]` lists as GLQ.
+[crs_aliases]
+GQL = "GLQ"
+
 [[stations]]
 crs = "CHC"
 role = "major"
@@ -196,6 +201,48 @@ segment = "scotrail-north-clyde-core"
 # Bellgrove: the real split point where Bathgate-bound services diverge
 # from the rest of the North Clyde core, per that file's own Bellgrove
 # comment (quoted above).
+
+[[stations]]
+crs = "CAY"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Carntyne.
+
+[[stations]]
+crs = "SLS"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Shettleston.
+
+[[stations]]
+crs = "GAR"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Garrowhill.
+
+[[stations]]
+crs = "EST"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Easterhouse.
+
+[[stations]]
+crs = "BAI"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Baillieston.
+
+[[stations]]
+crs = "CBS"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Coatbridge Sunnyside.
+
+[[stations]]
+crs = "COA"
+role = "minor"
+segment = "scotrail-north-clyde-airdrie-branch"
+# Coatdyke.
 
 [[stations]]
 crs = "ADR"

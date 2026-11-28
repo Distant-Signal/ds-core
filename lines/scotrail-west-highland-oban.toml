@@ -54,28 +54,13 @@ destination_crs_filter = ["OBN"]
 # mirroring `scotrail-west-highland-fort-william.toml`'s identical use of
 # the field.
 
-match_keywords = ["West Highland Line"]
-# One high-precision phrase per the curation rule against padding
-# match_keywords, reused verbatim from the sibling Fort William/Mallaig
-# file. Confirmed by a fresh fetch of Wikipedia's "West Highland Line"
-# article as covering both branches by name ("linking the ports of
-# Mallaig and Oban ... to Glasgow"), and independently corroborated by
-# railwaycodes.org.uk's own "Line names" listing
-# (https://www.railwaycodes.org.uk/line/line_names.shtm, fetched directly
-# during this task): while that listing's two explicit "West Highland
-# Line" entries both anchor on Craigendoran-Fort William(-Mallaig) rather
-# than naming Oban specifically, the same listing's "Road to the
-# Isles/Rathad Iarainn Nan Eilean" entry independently confirms
-# "Glasgow Queen Street - Mallaig/Oban" as one recognised route grouping,
-# and its "Highland Line/Rathad Iarainn Na Gaidhealtachd" entry separately
-# names "Glasgow Queen Street - Crianlarich" as its own grouping -- neither
-# corroborated to a second source within this task's research budget, so
-# neither is added as a `match_keywords` entry (matching the sibling
-# file's identical treatment of "Road to the Isles"). "West Highland Line"
-# alone is retained as the one high-precision, two-source-confirmed
-# phrase that also gives good incident-language coverage for this branch,
-# and it doesn't collide with anything else in the catalogue (grepped
-# `lines/*.toml` before starting this task).
+match_keywords = ["Oban line", "Oban branch"]
+# Not "West Highland Line": that is the Fort William/Mallaig file's keyword,
+# and sharing it tagged both lines for incidents that only name the
+# Crianlarich-Fort William/Mallaig stretch. Oban is the junction at
+# Crianlarich and the branch past it is named by its own terminus in
+# ScotRail's incident wording; a bare "West Highland Line" incident still
+# reaches this line through its stations.
 
 # Single-track rural line -- 6 trains per day each way Oban-Glasgow Queen
 # Street (December 2025-era timetable, per a fresh fetch of Wikipedia's
