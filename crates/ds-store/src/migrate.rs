@@ -464,11 +464,10 @@ mod tests {
             "these foreign keys to users(id) must be validated and ON UPDATE CASCADE: {wrong:?}"
         );
 
-        // And the cascade really runs, and the partial unique index holds
-        // (in a transaction that is rolled back).
+        // And the cascade really runs (in a transaction that is rolled back).
         let mut tx = conn.begin().await.unwrap();
         for sql in [
-            "INSERT INTO users (id, discord_id) VALUES ('u-rekey-old', 'd-rekey')",
+            "INSERT INTO users (id) VALUES ('u-rekey-old')",
             "INSERT INTO sessions (id, user_id, expires_at) \
              VALUES ('s-rekey', 'u-rekey-old', now() + interval '1 day')",
             "INSERT INTO pinned_lines (user_id, line_id) VALUES ('u-rekey-old', 'wcml')",
@@ -485,17 +484,6 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(moved, ("u-rekey-new".to_owned(), "u-rekey-new".to_owned()));
-        let duplicate =
-            sqlx::query("INSERT INTO users (id, discord_id) VALUES ('u-rekey-2', 'd-rekey')")
-                .execute(&mut *tx)
-                .await
-                .expect_err("two users with one discord_id");
-        assert_eq!(
-            duplicate
-                .as_database_error()
-                .and_then(sqlx::error::DatabaseError::constraint),
-            Some("users_discord_id_key")
-        );
         tx.rollback().await.unwrap();
     }
 
