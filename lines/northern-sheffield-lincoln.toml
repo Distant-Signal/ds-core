@@ -78,6 +78,14 @@ delay_threshold_minutes = 10
 # `emr-regional.toml`/`emr-midland-main-line.toml` and `lner-hull.toml`
 # respectively, already verified there. WRK and LCN CRS reused unchanged
 # from `emr-rural-branches.toml` and `lner-lincoln.toml` respectively.
+
+# The timetable (CIF) gives Retford's low-level platforms their own TIPLOC and
+# CRS (RTFDLL is XRO, not RET). The alias only lets the schedule line
+# population and train membership see the line's trains calling there
+# (lines/SCHEMA.md).
+[crs_aliases]
+XRO = "RET"
+
 [[stations]]
 crs = "SHF"
 tiploc = "SHEFFLD"

@@ -17,34 +17,33 @@ match_keywords = ["Blackpool line", "Blackpool North"]
 # stays_exclusive`, `northern_blackpool_south.toml`'s own sibling tests --
 # and by SCHEMA.md's "never change once published" rule).
 #
-# Scope note, NOT fixed here (flagged, lower priority per this review's own
-# brief): since the December 2018 Manchester-Preston electrification and
-# the 2017 Ordsall Chord/Windsor Link works, Blackpool North's own principal
-# service group is no longer exclusively Manchester Victoria-based --
-# Northern now runs 2 trains/hour Manchester Airport/Manchester Piccadilly
-# to Blackpool North via the Windsor Link, Manchester Oxford Road and
-# Salford Crescent (converging with this file's own existing Salford
-# Crescent-Bolton-Preston stretch), alongside separate Liverpool Lime
-# Street and York through-services. This file's own Manchester Victoria
-# approach remains real and current, but is no longer the line's only or
-# even principal Manchester-end approach. Not modelled here for budget
-# reasons (this task's own brief marks it lower priority than the Part A
-# bugs fixed elsewhere in this review) -- a real, sourced, documented gap
-# for a future task: it would need CRS verification for Manchester Airport,
-# Manchester Oxford Road and Deansgate, added as a second parallel approach
-# converging with the existing MCV/SLD entries at Salford Crescent, mirroring
-# `northern-airedale.toml`'s LDS/BDQ dual-approach precedent.
+# Route (reshaped 2026-11): the timetable has no Northern Blackpool North train
+# calling at Manchester Victoria. The services run Manchester Airport -
+# Manchester Piccadilly - Oxford Road - Deansgate - (Ordsall Chord) - Salford
+# Crescent - Bolton - Preston - Blackpool North, so the line is ordered
+# Manchester Piccadilly to Blackpool North, south-east to north-west. (The
+# Airport end, which most of these trains continue to, is left to the
+# Manchester Airport entries of the other lines.) Blackpool North also has
+# Liverpool Lime Street and York through services; York trains run via the
+# Calder Valley, not over this route.
 #
-# Manchester Victoria to Blackpool North via Bolton and Preston, ordered
-# south-east to north-west. Shares the `northern-manchester` hub with the
-# `northern` trunk. Preston is also a WCML station, but the two routes only
-# meet there — no segment is shared with `wcml`.
+# Piccadilly, Oxford Road and Deansgate sit on `northern-clc-warrington`'s
+# Castlefield corridor, so they carry that file's shared
+# `northern-castlefield` segment (Deansgate is where the Ordsall Chord route
+# leaves the corridor, so it stays on the shared segment; this file's own
+# exclusive segment resumes after Bolton). Salford Crescent and Bolton carry
+# the `northern-bolton-trunk` segment shared with `northern-clitheroe.toml`.
+# Manchester Victoria is no longer in this file: Northern's remaining
+# Victoria-Bolton trains are the Clitheroe and Southport/Wigan services.
+#
+# Preston is also a WCML station, but the two routes only meet there - no
+# segment is shared with `wcml`.
 #
 # Salford Crescent to Bolton is run non-stop by this service. The stations
 # in between (Clifton, Kearsley, Farnworth, Moses Gate) are real and open,
 # but per their own Wikipedia service-pattern sections they're only called
 # at by the separate Manchester Victoria/Stalybridge <-> Bolton <-> Southport
-# (via Wigan Wallgate) stopping service, not this line — left out.
+# (via Wigan Wallgate) stopping service, not this line - left out.
 #
 # Bolton to Preston (via Chorley) now lists its full local calling pattern.
 # Farington (closed 1960, demolished) and Euxton Balshaw Lane (a real open
@@ -56,19 +55,34 @@ match_keywords = ["Blackpool line", "Blackpool North"]
 # confirmed to the strict 7-character format from available sources, so
 # they're left unset rather than guessed.
 [[stations]]
-crs = "MCV"
+crs = "MAN"
 role = "terminus"
-segment = "northern-manchester"
+segment = "northern-castlefield"
+# Manchester Piccadilly.
+
+[[stations]]
+crs = "MCO"
+role = "minor"
+segment = "northern-castlefield"
+# Manchester Oxford Road.
+
+[[stations]]
+crs = "DGT"
+role = "junction"
+segment = "northern-castlefield"
+# Deansgate -- the Ordsall Chord route leaves the Castlefield corridor here.
 
 [[stations]]
 crs = "SLD"
 role = "junction"
-segment = "northern-blackpool"
+segment = "northern-bolton-trunk"
+# Salford Crescent.
 
 [[stations]]
 crs = "BON"
-role = "major"
-segment = "northern-blackpool"
+role = "junction"
+segment = "northern-bolton-trunk"
+# Bolton -- the Clitheroe line diverges here; see the shared-trunk note above.
 
 [[stations]]
 crs = "LOT"

@@ -9,7 +9,7 @@ operators = ["ME"]
 # set, not an approximation.
 destination_crs_filter = ["NBN", "WKI", "CTR", "ELP"]
 sample_stations = ["NBN", "WKI", "CTR", "ELP", "LVC"]
-match_keywords = ["Merseyrail Wirral Line"]
+match_keywords = ["Merseyrail Wirral Line", "Wirral line"]
 # No excluded_keywords: "Wirral" isn't a bare ambiguous word the way
 # "Northern" is (see northern.toml / merseyrail-northern.toml's own
 # comments on that), so nothing here needs vetoing.
@@ -95,7 +95,16 @@ match_keywords = ["Merseyrail Wirral Line"]
 # (closed 1934) and Rock Lane (closed), Ledsham (closed) and Mollington
 # (closed 1968).
 
+# The timetable (CIF) gives the Wirral loop's Liverpool platforms their own
+# TIPLOCs and CRS codes (LVRPLCL is XLV, not LVC; LVRPLSL is LVL, not LIV). The
+# aliases only let the schedule line population and train membership see its
+# trains calling there (lines/SCHEMA.md).
+[crs_aliases]
+XLV = "LVC"
+LVL = "LIV"
+
 # --- New Brighton branch (terminus towards Birkenhead North) ---
+
 [[stations]]
 crs = "NBN"
 role = "terminus"

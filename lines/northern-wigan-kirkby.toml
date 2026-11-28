@@ -71,19 +71,21 @@ operators = ["NT"]
 # effects. Left as a documented gap per this task's own guidance rather than
 # guessed.
 
-sample_stations = ["MCV", "WGW", "RNF", "KIR", "HBL"]
+sample_stations = ["MCV", "WGW", "RNF", "HBL"]
 # Manchester Victoria (origin of the through service), Wigan Wallgate (the
 # junction with the Manchester-Southport line -- see the shared-trunk note
-# below), Rainford (a representative rural intermediate stop), Kirkby and
-# Headbolt Lane (the current terminus, extended 2023).
+# below), Rainford (a representative rural intermediate stop) and Headbolt
+# Lane (the current terminus, extended 2023).
 
-destination_crs_filter = ["KIR", "HBL"]
-# Kirkby and Headbolt Lane are this line's own two real destinations at the
-# shared Manchester Victoria/Wigan Wallgate trunk (Kirkby remains a genuine
-# calling point/timing point for this line even though Headbolt Lane is now
-# the physical terminus), distinguishing this line's own departures from
-# Manchester-Southport-line departures (destination SOP) over the same
-# trunk.
+destination_crs_filter = ["HBL"]
+# Headbolt Lane is this line's own real destination at the shared Manchester
+# Victoria/Wigan Wallgate trunk, distinguishing this line's own departures
+# from Manchester-Southport-line departures (destination SOP) over the same
+# trunk. Kirkby was dropped from here and from the stations (2026-11): since
+# the 2023 extension no Northern train calls at or passes the Kirkby station
+# (the timetable has no Kirkby call on any date checked; the trains run
+# Rainford - Headbolt Lane), and Merseyrail's own Kirkby station is a separate
+# interchange-only location on `merseyrail-northern.toml`.
 
 match_keywords = ["Kirkby branch line", "Wigan to Kirkby line"]
 # The line's own Wikipedia article title plus the natural-language phrasing
@@ -104,7 +106,7 @@ reduced_service_pct = 0.35
 delay_threshold_minutes = 10
 
 # Manchester Victoria to Headbolt Lane via Wigan Wallgate, Pemberton, Orrell,
-# Upholland, Rainford and Kirkby, ordered south-east to north-west, per
+# Upholland and Rainford, ordered south-east to north-west, per
 # Wikipedia's "Kirkby branch line" article (raw wikitext, infobox and station
 # sequence) fetched 2026-09-21, cross-checked station order against a
 # WebSearch-surfaced summary of current station articles (Orrell's own
@@ -149,7 +151,7 @@ delay_threshold_minutes = 10
 #     buffers, per a Community Rail Lancashire retrospective also
 #     surfaced), and passengers still have to change trains at Headbolt Lane
 #     to move between the two operators' services.
-# Verdict: station-overlap only at Kirkby (KIR) and Headbolt Lane (HBL),
+# Verdict: station-overlap only at Headbolt Lane (HBL) (Kirkby, KIR, is no longer on this line),
 # following the `merseyrail-northern.toml`/`xc-south-coast.toml` precedent
 # for a real physical interchange with no shared running track for revenue
 # service. This file's own `northern-wigan-kirkby` segment name is not
@@ -254,14 +256,6 @@ crs = "RNF"
 role = "minor"
 segment = "northern-wigan-kirkby"
 # Rainford.
-
-[[stations]]
-crs = "KIR"
-role = "major"
-segment = "northern-wigan-kirkby"
-# Kirkby -- station-overlap only with Merseyrail's own separate electrified
-# Kirkby branch; see the note above. No through-running between the two
-# operators' services.
 
 [[stations]]
 crs = "HBL"

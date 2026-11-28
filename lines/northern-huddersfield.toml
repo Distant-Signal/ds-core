@@ -130,6 +130,9 @@ segment = "northern-huddersfield"
 crs = "DHN"
 role = "minor"
 segment = "northern-huddersfield"
+# Deighton -- no trains call here while the station is rebuilt for the
+# Transpennine Route Upgrade (closed since August 2025, replacement buses
+# only, reopening expected 2027). Kept: it is a permanent station of this line.
 # Deighton.
 
 [[stations]]

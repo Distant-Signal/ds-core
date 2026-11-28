@@ -1926,10 +1926,10 @@ mod tests {
             by_id.get("emr-regional"),
             Some(&MatchScope::ExclusiveSegment)
         );
-        assert_eq!(
-            by_id.get("northern-hope-valley"),
-            Some(&MatchScope::ExclusiveSegment)
-        );
+        // Updated 2026-11: `northern-hope-valley.toml` no longer lists
+        // Stockport (its stopping trains run via Ashburys and Reddish North,
+        // not Stockport), so only the EMR line matches by station here.
+        assert!(!by_id.contains_key("northern-hope-valley"));
     }
 
     // `lines/emr-connect.toml` (Batch 7, Task 7.3): the real EMR Connect
@@ -2536,13 +2536,12 @@ mod tests {
     }
 
     // `northern-clitheroe.toml`'s MCV entry joins the existing
-    // `northern-manchester` shared segment already used by `northern.toml`
-    // and `northern-blackpool.toml` (confirmed genuine track-sharing through
-    // Bolton, not just both routes touching Manchester - see the
-    // top-of-file comment in `lines/northern-clitheroe.toml`), making it a
-    // three-way shared trunk.
+    // `northern-manchester` shared segment used by `northern.toml` (see the
+    // top-of-file comment in `lines/northern-clitheroe.toml`). The Blackpool
+    // North trains no longer call at Manchester Victoria, so
+    // `northern-blackpool.toml` has no MCV entry and must not match here.
     #[test]
-    fn manchester_victoria_hub_incident_propagates_to_northern_blackpool_and_clitheroe() {
+    fn manchester_victoria_hub_incident_propagates_to_northern_and_clitheroe() {
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -2555,13 +2554,10 @@ mod tests {
         let matches = lines_affected_by(&inc, &lines, &registry);
         let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
         assert!(matched_ids.contains("northern"));
-        assert!(matched_ids.contains("northern-blackpool"));
         assert!(matched_ids.contains("northern-clitheroe"));
+        assert!(!matched_ids.contains("northern-blackpool"));
         for m in &matches {
-            if m.line.id == "northern"
-                || m.line.id == "northern-blackpool"
-                || m.line.id == "northern-clitheroe"
-            {
+            if m.line.id == "northern" || m.line.id == "northern-clitheroe" {
                 assert_eq!(
                     m.scope,
                     MatchScope::SharedSegment,
