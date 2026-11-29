@@ -26,11 +26,13 @@ platform-set sub-codes of one named station (migration `20261129120000`):
 `PAD` over `PDX`, `ZFD` over `FDX`, `ZLW` over `WHX`, `LST` over `LSX` (the
 Elizabeth line platforms), `LPY` over `ALE`, `GLC` over `GCL`, `GLQ` over
 `GQL`, `HHY` over `HII`, `WIJ` over `WJL` and `WJH`, `RDG` over `RDZ`, `TAM`
-over `TAH`. A sub-code belongs only where the timetable gives one named
-station a second CRS and TIPLOC for a platform set. Deliberately not
-grouped: `LVL` and `XLV`, the same Wirral line trains under two codes, where
-the line catalogue maps `XLV` to `LVC` (Liverpool Central, another station)
-and `LVL` to `LIV`.
+over `TAH`; and Liverpool's underground platform sets (migration
+`20261129140000`): `LIV` over `LVL` (Lime Street low level), `LVC` over
+`XLV` (Central's Wirral loop platform) and `MRF` over `XMR` (Moorfields'
+Northern line platforms). A sub-code belongs only where the timetable gives
+one named station a second CRS and TIPLOC for a platform set. `LVL` and
+`XLV` are two stations, not one: every Wirral loop train calls at Lime
+Street low level and then at Central, so both codes carry the same trains.
 
 To change it, add a migration that inserts or updates `station_crs_groups`
 and edit the CSV in the same PR: `ds_store::station_groups`' DB test checks the
