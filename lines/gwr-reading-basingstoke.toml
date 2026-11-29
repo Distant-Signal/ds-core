@@ -1,0 +1,61 @@
+id = "gwr-reading-basingstoke"
+name = "Reading to Basingstoke Line"
+mode = "national-rail"
+category = "commuter"
+operators = ["GW"]
+# Great Western Railway's Reading to Basingstoke stopping service (about two
+# trains an hour, en.wikipedia.org/wiki/Reading_to_Basingstoke_line). The
+# timetable shows 76 GW trains a day calling at Reading West, Reading Green
+# Park, Mortimer and Bramley on every weekday and 27-28 on Sundays, with
+# almost no overlay trains. Until now these stations belonged only to
+# xc-south-coast, whose operator is XC, so no GW train was a member of any line
+# here and incidents such as "Amended 08:37 Reading to Basingstoke service"
+# matched nothing.
+
+# Mortimer and Bramley are served by no other service, so they sample this
+# line's own trains. No destination_crs_filter: only these trains call there.
+sample_stations = ["MOR", "BMY"]
+
+match_keywords = ["Reading to Basingstoke", "Reading and Basingstoke"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# Station overlap only, with this line's own segment: the stations are also
+# in xc-south-coast.toml (and RDW in gwr-thames-valley.toml), but sharing
+# xc-south-coast's Birmingham to Bournemouth segment would spread an incident
+# at any of its stations along that whole route (the matcher's shared-segment
+# rule), and swr-basingstoke-junction is pinned to the three SWR/XC lines.
+# Same pattern as gwr-thames-valley.toml's Didcot-Oxford stations.
+[[stations]]
+crs = "RDG"
+tiploc = "RDNGSTN"
+role = "terminus"
+segment = "gwr-reading-basingstoke"
+
+[[stations]]
+crs = "RDW"
+tiploc = "REDGWST"
+role = "minor"
+segment = "gwr-reading-basingstoke"
+
+[[stations]]
+crs = "RGP"
+role = "minor"
+segment = "gwr-reading-basingstoke"
+
+[[stations]]
+crs = "MOR"
+role = "minor"
+segment = "gwr-reading-basingstoke"
+
+[[stations]]
+crs = "BMY"
+role = "minor"
+segment = "gwr-reading-basingstoke"
+
+[[stations]]
+crs = "BSK"
+role = "terminus"
+segment = "gwr-reading-basingstoke"

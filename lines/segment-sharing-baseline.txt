@@ -36,6 +36,7 @@ exclusive-on-several-lines BLY lnwr-birmingham-crewe lnwr-marston-vale-line
 exclusive-on-several-lines BMH swr-south-west-main xc-south-coast
 exclusive-on-several-lines BMO chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines BMV wmr-cross-city wmr-malvern-line
+exclusive-on-several-lines BMY gwr-reading-basingstoke xc-south-coast
 exclusive-on-several-lines BNM elizabeth-line gwr-thames-valley
 exclusive-on-several-lines BOA gwr-heart-of-wessex gwr-wessex-main
 exclusive-on-several-lines BPW gwr-bristol-gloucester gwr-south-wales
@@ -210,6 +211,7 @@ exclusive-on-several-lines MIR grand-central-bradford northern-huddersfield tpe-
 exclusive-on-several-lines MKT greater-anglia-gainsborough-line greater-anglia-main-line
 exclusive-on-several-lines MLT northern-yorkshire-coast tpe-north-scarborough
 exclusive-on-several-lines MNG greater-anglia-main-line greater-anglia-mayflower-line
+exclusive-on-several-lines MOR gwr-reading-basingstoke xc-south-coast
 exclusive-on-several-lines MPT cross-country lner-ecml lumo tpe-borders
 exclusive-on-several-lines MRF merseyrail-northern merseyrail-wirral
 exclusive-on-several-lines MSR southeastern-canterbury-west southeastern-chatham
@@ -261,12 +263,13 @@ exclusive-on-several-lines PYC gwr-south-wales tfw-maesteg
 exclusive-on-several-lines QRP overground-windrush southern-metro-crystal-palace
 exclusive-on-several-lines RAD gwr-thames-valley xc-south-coast
 exclusive-on-several-lines RCC northern-tees-valley tpe-north-teesside
-exclusive-on-several-lines RDG elizabeth-line gwr-thames-valley xc-south-coast
+exclusive-on-several-lines RDG elizabeth-line gwr-reading-basingstoke gwr-thames-valley xc-south-coast
 exclusive-on-several-lines RDH southern-brighton-main-line swr-north-downs thameslink-southern
 exclusive-on-several-lines RDT thameslink-bedford thameslink-rainham
-exclusive-on-several-lines RDW gwr-thames-valley xc-south-coast
+exclusive-on-several-lines RDW gwr-reading-basingstoke gwr-thames-valley xc-south-coast
 exclusive-on-several-lines RET hull-trains northern-sheffield-lincoln
 exclusive-on-several-lines RGL lnwr-birmingham-crewe wmr-chase-line
+exclusive-on-several-lines RGP gwr-reading-basingstoke xc-south-coast
 exclusive-on-several-lines RMF elizabeth-shenfield greater-anglia-main-line overground-liberty
 exclusive-on-several-lines RML northern-hope-valley northern-rose-hill
 exclusive-on-several-lines RSN lner-ecml tpe-borders

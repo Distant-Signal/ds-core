@@ -6090,7 +6090,9 @@ mod tests {
     // shared trackage as far as Southcote Junction (that file's own
     // Reading-Newbury branch, this file's Reading-Basingstoke stretch),
     // reusing RDW's CRS/TIPLOC verbatim. Station-level overlap only, no
-    // segment shared, so both lines should stay ExclusiveSegment.
+    // segment shared, so both lines should stay ExclusiveSegment. The
+    // gwr-reading-basingstoke line lists RDW on its own segment too, so it
+    // matches as well, exclusive in the same way.
     #[test]
     fn xc_south_coast_station_overlap_with_gwr_thames_valley_at_reading_west_stays_exclusive_each_line()
      {
@@ -6108,6 +6110,7 @@ mod tests {
         assert_eq!(
             matched_ids,
             HashSet::from([
+                "gwr-reading-basingstoke".to_string(),
                 "gwr-thames-valley".to_string(),
                 "xc-south-coast".to_string()
             ])
