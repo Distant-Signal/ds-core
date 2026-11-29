@@ -7,6 +7,17 @@
 //! (docs/superpowers/plans/2026-09-05-trust-event-backlog-plan.md). Write
 //! side only -- Task 5 (`schedule_matching.rs` or a new sibling module)
 //! owns the read/consumption side.
+//!
+//! **Unmapped locations (DS-830).** A Movement is stored whether or not its
+//! STANOX maps to a CRS: `crs` is NULL for an unmapped or ambiguous STANOX,
+//! and `loc_stanox` keeps the raw code (NULL for non-Movement rows and rows
+//! stored before the column existed). Every reader that matches on `crs`
+//! (`find_backlog_match`'s `UPPER(crs) = UPPER($1)`) treats NULL as "no
+//! match", never "any", so such a row is invisible to a CRS lookup and is
+//! found only through its train's own history. A replay writes the STANOX
+//! to `train_movement_events.loc_stanox`, and `apply_movement` falls back
+//! to it as the train's last reported location when there is no CRS, as it
+//! does for a live event.
 
 pub mod matching;
 pub mod reasons;
@@ -178,8 +189,8 @@ fn insert_backlog_row(
         "INSERT INTO trust_event_backlog \
             (crs, train_uid, train_id, service_date, msg_type, event_type, \
              planned_timestamp, actual_timestamp, variation_status, delay_minutes, dedup_key, \
-             gbtt_timestamp, platform) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
+             gbtt_timestamp, platform, loc_stanox) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
          ON CONFLICT (dedup_key) DO NOTHING",
     )
     .bind(&event.crs)
@@ -195,6 +206,7 @@ fn insert_backlog_row(
     .bind(&event.dedup_key)
     .bind(event.gbtt_timestamp)
     .bind(&event.platform)
+    .bind(&event.loc_stanox)
 }
 
 /// The fast path: the whole batch in one `INSERT ... SELECT FROM UNNEST`
@@ -232,14 +244,16 @@ async fn insert_batch_in_one_statement(
     let gbtt: Vec<Option<chrono::DateTime<chrono::Utc>>> =
         events.iter().map(|e| e.gbtt_timestamp).collect();
     let platform: Vec<Option<&str>> = events.iter().map(|e| e.platform.as_deref()).collect();
+    let loc_stanox: Vec<Option<&str>> = events.iter().map(|e| e.loc_stanox.as_deref()).collect();
     let result = sqlx::query(
         "INSERT INTO trust_event_backlog \
             (crs, train_uid, train_id, service_date, msg_type, event_type, \
              planned_timestamp, actual_timestamp, variation_status, delay_minutes, dedup_key, \
-             gbtt_timestamp, platform) \
+             gbtt_timestamp, platform, loc_stanox) \
          SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::date[], $5::text[], \
                               $6::text[], $7::timestamptz[], $8::timestamptz[], $9::text[], \
-                              $10::int4[], $11::text[], $12::timestamptz[], $13::text[]) \
+                              $10::int4[], $11::text[], $12::timestamptz[], $13::text[], \
+                              $14::text[]) \
          ON CONFLICT (dedup_key) DO NOTHING",
     )
     .bind(&crs)
@@ -255,6 +269,7 @@ async fn insert_batch_in_one_statement(
     .bind(&dedup_key)
     .bind(&gbtt)
     .bind(&platform)
+    .bind(&loc_stanox)
     .execute(pool)
     .await?;
     Ok(result.rows_affected())
@@ -772,7 +787,7 @@ pub async fn ingest_shared_movements_batch(
                         .actual_timestamp
                         .map(|t| t.timestamp_millis().to_string()),
                     reporting_stanox: None,
-                    loc_stanox: None,
+                    loc_stanox: event.loc_stanox.clone(),
                     toc_id: None,
                     variation_status: event.variation_status.clone(),
                     timetable_variation: None,
@@ -828,7 +843,7 @@ pub async fn ingest_shared_movements_batch(
             dedup_key: event.dedup_key.clone(),
             msg_type: event.msg_type.clone(),
             event_type: event.event_type.clone(),
-            loc_stanox: None,
+            loc_stanox: event.loc_stanox.clone(),
             loc_crs: event.crs.clone(),
             planned_timestamp: event.planned_timestamp,
             gbtt_timestamp: event.gbtt_timestamp,
@@ -1036,6 +1051,7 @@ pub async fn replay_uidless_backlog(
         String,
         Option<chrono::DateTime<chrono::Utc>>,
         Option<String>,
+        Option<String>,
     );
     let mut report = UidlessReplayReport::default();
     let mut after_id = 0i64;
@@ -1043,7 +1059,7 @@ pub async fn replay_uidless_backlog(
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT id, crs, train_id, service_date, msg_type, event_type, planned_timestamp, \
                     actual_timestamp, variation_status, delay_minutes, dedup_key, gbtt_timestamp, \
-                    platform \
+                    platform, loc_stanox \
              FROM trust_event_backlog \
              WHERE train_uid IS NULL AND msg_type <> '0001' AND received_at >= $1 AND id > $2 \
              ORDER BY id LIMIT $3",
@@ -1074,6 +1090,7 @@ pub async fn replay_uidless_backlog(
                 dedup_key: r.10,
                 gbtt_timestamp: r.11,
                 platform: r.12,
+                loc_stanox: r.13,
             })
             .collect();
         let results = ingest_shared_movements_batch(pool, &events).await;
@@ -1266,6 +1283,7 @@ mod db_tests {
 
     fn fixture_event(train_id: &str, dedup_key: &str) -> TrustBacklogEventMessage {
         TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("EUS".to_string()),
             train_uid: Some("C11052".to_string()),
             train_id: train_id.to_string(),
@@ -1615,6 +1633,7 @@ mod db_tests {
     async fn ingest_shared_movement_writes_the_shared_tables_when_train_uid_is_known() {
         let pool = connect().await;
         let event = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: Some("TEST-INGEST-UID".to_string()),
             train_id: "TEST-INGEST-TRAIN-ID".to_string(),
@@ -1664,6 +1683,7 @@ mod db_tests {
         dedup: &str,
     ) -> TrustBacklogEventMessage {
         TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: None,
             train_uid: Some(train_uid.to_string()),
             train_id: train_id.to_string(),
@@ -1686,6 +1706,7 @@ mod db_tests {
         dedup: &str,
     ) -> TrustBacklogEventMessage {
         TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: None,
             train_id: train_id.to_string(),
@@ -1986,6 +2007,124 @@ mod db_tests {
         );
     }
 
+    /// DS-830: both insert paths store `loc_stanox`, including on a row
+    /// with no `crs` (an unmapped STANOX), which they store rather than drop.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                both_backlog_insert_paths_store_the_loc_stanox -- --ignored --test-threads=1`"]
+    async fn both_backlog_insert_paths_store_the_loc_stanox() {
+        let pool = connect().await;
+        let cleanup =
+            "DELETE FROM trust_event_backlog WHERE dedup_key LIKE 'test-dedup-key-stanox-%'";
+        sqlx::query(cleanup)
+            .execute(&pool)
+            .await
+            .expect("pre-clean");
+        let unmapped = |dedup_key: &str| TrustBacklogEventMessage {
+            crs: None,
+            loc_stanox: Some("87701".to_string()),
+            ..fixture_event("TEST-TRUST-BACKLOG-STANOX", dedup_key)
+        };
+
+        let fast =
+            upsert_trust_event_backlog_batch(&pool, &[unmapped("test-dedup-key-stanox-fast")])
+                .await
+                .expect("fast path");
+        assert_eq!(fast.inserted, 1);
+        let bad = TrustBacklogEventMessage {
+            msg_type: "0009".to_string(),
+            ..fixture_event("TEST-TRUST-BACKLOG-STANOX", "test-dedup-key-stanox-bad")
+        };
+        let slow =
+            upsert_trust_event_backlog_batch(&pool, &[unmapped("test-dedup-key-stanox-slow"), bad])
+                .await
+                .expect("row-by-row path");
+        assert_eq!((slow.inserted, slow.rejected.len()), (1, 1));
+        // A row with no STANOX stores NULL.
+        let plain = upsert_trust_event_backlog_batch(
+            &pool,
+            &[fixture_event(
+                "TEST-TRUST-BACKLOG-STANOX",
+                "test-dedup-key-stanox-plain",
+            )],
+        )
+        .await
+        .expect("plain row");
+        assert_eq!(plain.inserted, 1);
+
+        let stored: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT dedup_key, crs, loc_stanox FROM trust_event_backlog \
+             WHERE dedup_key LIKE 'test-dedup-key-stanox-%' ORDER BY dedup_key",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        sqlx::query(cleanup).execute(&pool).await.expect("cleanup");
+        let stanox = Some("87701".to_string());
+        assert_eq!(
+            stored,
+            vec![
+                (
+                    "test-dedup-key-stanox-fast".to_string(),
+                    None,
+                    stanox.clone()
+                ),
+                (
+                    "test-dedup-key-stanox-plain".to_string(),
+                    Some("EUS".to_string()),
+                    None
+                ),
+                ("test-dedup-key-stanox-slow".to_string(), None, stanox),
+            ]
+        );
+    }
+
+    /// DS-830: the shared write carries an unmapped row's STANOX onto
+    /// `train_movement_events.loc_stanox` (`loc_crs` stays NULL) and onto the
+    /// train's last reported location, as a live event does.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                the_shared_movement_write_carries_an_unmapped_stanox -- --ignored --test-threads=1`"]
+    async fn the_shared_movement_write_carries_an_unmapped_stanox() {
+        let pool = connect().await;
+        let uid = "TEST-INGEST-STANOX-UID";
+        sqlx::query("DELETE FROM trains WHERE train_uid = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .ok();
+        let event = TrustBacklogEventMessage {
+            crs: None,
+            train_uid: Some(uid.to_string()),
+            service_date: "2026-09-06".parse().unwrap(),
+            loc_stanox: Some("87701".to_string()),
+            ..fixture_event("TEST-INGEST-STANOX-TID", "test-ingest-stanox-dedup")
+        };
+        let results = ingest_shared_movements_batch(&pool, std::slice::from_ref(&event)).await;
+        assert!(results.iter().all(Result::is_ok), "{results:?}");
+
+        let stored: (Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT m.loc_stanox, m.loc_crs, s.last_reported_location \
+             FROM train_movement_events m \
+             JOIN trains t ON t.id = m.trains_id \
+             JOIN train_current_state s ON s.trains_id = t.id \
+             WHERE t.train_uid = $1",
+        )
+        .bind(uid)
+        .fetch_one(&pool)
+        .await
+        .expect("one shared movement row with its current state");
+        sqlx::query("DELETE FROM trains WHERE train_uid = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .ok();
+        assert_eq!(
+            stored,
+            (Some("87701".to_string()), None, Some("87701".to_string()))
+        );
+    }
+
     /// The shared write (`ingest_shared_movements_batch`, the path
     /// `POST /private/trust-event-backlog` drives) stores the event's
     /// `gbtt_timestamp` on `train_movement_events`.
@@ -2046,6 +2185,7 @@ mod db_tests {
         let service_date: NaiveDate = "2026-09-06".parse().unwrap();
 
         let newer_movement = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("MKC".to_string()),
             train_uid: Some("TEST-BACKLOG-OUT-OF-ORDER-UID".to_string()),
             train_id: "TEST-BACKLOG-OUT-OF-ORDER-TID".to_string(),
@@ -2079,6 +2219,7 @@ mod db_tests {
         // flip a train that has already progressed (and, in reality, may
         // never have been cancelled at all) to `status = 'cancelled'`.
         let stale_cancellation = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: None,
             train_uid: Some("TEST-BACKLOG-OUT-OF-ORDER-UID".to_string()),
             train_id: "TEST-BACKLOG-OUT-OF-ORDER-TID".to_string(),
@@ -2134,6 +2275,7 @@ mod db_tests {
     async fn ingest_shared_movement_is_a_no_op_with_no_known_train_uid() {
         let pool = connect().await;
         let event = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: None, // the accepted gap -- this process never saw the Activation
             train_id: "TEST-INGEST-NO-UID-TRAIN-ID".to_string(),
@@ -2181,6 +2323,7 @@ mod db_tests {
         // here.
         let pool = connect().await;
         let event = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: Some("TEST-INGEST-TWICE-UID".to_string()),
             train_id: "TEST-INGEST-TWICE-TRAIN-ID".to_string(),
@@ -2285,6 +2428,7 @@ mod db_tests {
         let service_date: NaiveDate = "2026-09-06".parse().unwrap();
 
         let event_a1 = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("EUS".to_string()),
             train_uid: Some("TEST-BATCH-UID-A".to_string()),
             train_id: "TEST-BATCH-TRAIN-ID-A1".to_string(),
@@ -2300,6 +2444,7 @@ mod db_tests {
             platform: None,
         };
         let event_a2 = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("MKC".to_string()),
             train_uid: Some("TEST-BATCH-UID-A".to_string()),
             // A later Movement re-supplying a DIFFERENT train_id than
@@ -2319,6 +2464,7 @@ mod db_tests {
             platform: None,
         };
         let event_b = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: Some("TEST-BATCH-UID-B".to_string()),
             train_id: "TEST-BATCH-TRAIN-ID-B".to_string(),
@@ -2334,6 +2480,7 @@ mod db_tests {
             platform: None,
         };
         let event_no_uid = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: None, // the accepted gap -- see ingest_shared_movement's doc comment
             train_id: "TEST-BATCH-NO-UID-TRAIN-ID".to_string(),
@@ -2466,6 +2613,7 @@ mod db_tests {
         let service_date: NaiveDate = "2026-09-06".parse().unwrap();
 
         let good = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("EUS".to_string()),
             train_uid: Some("TEST-FALLBACK-STEP1-GOOD".to_string()),
             train_id: "TEST-FALLBACK-STEP1-GOOD-TID".to_string(),
@@ -2481,6 +2629,7 @@ mod db_tests {
             platform: None,
         };
         let bad = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             // The embedded NUL byte is what trips the batched INSERT.
             train_uid: Some("TEST-FALLBACK-STEP1-BAD\u{0}".to_string()),
@@ -2561,6 +2710,7 @@ mod db_tests {
         let service_date: NaiveDate = "2026-09-06".parse().unwrap();
 
         let good = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("EUS".to_string()),
             train_uid: Some("TEST-FALLBACK-STEP2-GOOD".to_string()),
             train_id: "TEST-FALLBACK-STEP2-GOOD-TID".to_string(),
@@ -2576,6 +2726,7 @@ mod db_tests {
             platform: None,
         };
         let bad = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: Some("TEST-FALLBACK-STEP2-BAD".to_string()),
             // The embedded NUL byte is what trips the batched UPDATE, not
@@ -2688,6 +2839,7 @@ mod db_tests {
         let service_date: NaiveDate = "2026-09-06".parse().unwrap();
 
         let movement_a = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("EUS".to_string()),
             train_uid: Some("TEST-FALLBACK-STEP3-UID-A".to_string()),
             train_id: "TEST-FALLBACK-STEP3-TID-A".to_string(),
@@ -2703,6 +2855,7 @@ mod db_tests {
             platform: None,
         };
         let movement_b = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("WAT".to_string()),
             train_uid: Some("TEST-FALLBACK-STEP3-UID-B".to_string()),
             train_id: "TEST-FALLBACK-STEP3-TID-B".to_string(),
@@ -2740,6 +2893,7 @@ mod db_tests {
             .store(true, std::sync::atomic::Ordering::SeqCst);
 
         let cancel_a = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: None,
             train_uid: Some("TEST-FALLBACK-STEP3-UID-A".to_string()),
             train_id: "TEST-FALLBACK-STEP3-TID-A".to_string(),
@@ -2763,6 +2917,7 @@ mod db_tests {
             platform: None,
         };
         let cancel_b = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: None,
             train_uid: Some("TEST-FALLBACK-STEP3-UID-B".to_string()),
             train_id: "TEST-FALLBACK-STEP3-TID-B".to_string(),
@@ -2875,6 +3030,7 @@ mod db_tests {
         let service_date: NaiveDate = "2026-09-06".parse().unwrap();
 
         let movement = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: Some("EUS".to_string()),
             train_uid: Some("TEST-CAUSALITY-UID".to_string()),
             train_id: "TEST-CAUSALITY-TID".to_string(),
@@ -2890,6 +3046,7 @@ mod db_tests {
             platform: None,
         };
         let cancellation = TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: None,
             train_uid: Some("TEST-CAUSALITY-UID".to_string()),
             train_id: "TEST-CAUSALITY-TID".to_string(),

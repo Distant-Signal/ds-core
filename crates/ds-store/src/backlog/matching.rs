@@ -162,6 +162,12 @@ struct BacklogRow {
     // The berth-derived platform of a Movement row (DS-180), replayed onto
     // `train_movement_events.platform`.
     platform: Option<String>,
+    // The raw STANOX a Movement row was reported at (DS-830), kept even when
+    // `crs` is NULL because the STANOX is unmapped or ambiguous. Replayed
+    // onto `train_movement_events.loc_stanox`, and into `apply_movement`
+    // so an unmapped call still sets the train's last reported location.
+    // NULL on every row stored before the column existed.
+    loc_stanox: Option<String>,
 }
 
 /// Decision 3 step 2: does any backlog row at `pin_origin_crs`, within
@@ -509,7 +515,7 @@ async fn fetch_backlog_history(
 ) -> anyhow::Result<Vec<BacklogRow>> {
     let rows = sqlx::query_as::<_, BacklogRow>(
         "SELECT train_id, service_date, msg_type, event_type, crs, planned_timestamp, \
-                actual_timestamp, variation_status, gbtt_timestamp, platform \
+                actual_timestamp, variation_status, gbtt_timestamp, platform, loc_stanox \
          FROM trust_event_backlog \
          WHERE train_id = $1 AND service_date = ANY($2) \
          ORDER BY received_at",
@@ -573,7 +579,7 @@ async fn replay_backlog_history(
                         .actual_timestamp
                         .map(|t| t.timestamp_millis().to_string()),
                     reporting_stanox: None,
-                    loc_stanox: None,
+                    loc_stanox: row.loc_stanox.clone(),
                     toc_id: None,
                     variation_status: row.variation_status.clone(),
                     timetable_variation: None,
@@ -646,33 +652,27 @@ async fn replay_backlog_history(
             _ => continue,
         };
 
-        // `loc_stanox` is always `None` here -- `trust_event_backlog`
-        // never persists it (only the already-translated `crs`, see
-        // Task 1's migration), so this dedup_key can differ from what a
-        // live trust-consumer would have computed for the exact same
-        // real-world event (which passes the real `loc_stanox`). Named,
-        // accepted limitation, same posture as the plan's own raw_body
-        // gap: `ON CONFLICT (tracked_train_id, dedup_key) DO NOTHING`
-        // still makes this replay idempotent against ITSELF (a retried
+        // `row.loc_stanox` is the raw STANOX the row was stored with (DS-830:
+        // set for every Movement a consumer writes since the column was
+        // added, NULL on older rows and on non-Movement rows), so the key
+        // carries it the way a live trust-consumer's does and two calls of
+        // one train that share a planned time but sit at different STANOXes
+        // (an unmapped location stores a NULL `crs`) stay distinct rows.
+        // For a row with no STANOX it is `None`, the key every earlier
+        // replay computed, so a replay of an old row still collides with its
+        // earlier copy. `ON CONFLICT (tracked_train_id, dedup_key) DO
+        // NOTHING` makes this replay idempotent against ITSELF (a retried
         // `attempt_backlog_match` call, or a redelivered ingest batch
-        // upstream of it), which is all this table's own writes ever
-        // need -- a live trust-consumer event for the same tracked_train_id
-        // arriving *after* a full backfill of an already-departed train is
-        // not a realistic scenario this design needs to guard against (by
-        // the time a backlog match runs, that train's live TRUST window
-        // has already closed, which is the entire reason this feature
-        // exists).
+        // upstream of it), which is all this table's own writes ever need.
         // `row.service_date` as the key's date component, rather than the
         // "rail day this message was processed on" every LIVE consumer passes
         // (see `trust_schema::dedup::dedup_key`). This function replays rows
         // that were stored days ago, so there is no live processing day to
         // speak of, and the stored row's own `service_date` is both available
         // and the more meaningful value. That makes these keys differ from a
-        // live consumer's for the same real event -- exactly the divergence
-        // the paragraph above already documents and accepts for
-        // `loc_stanox`, for the same reason: `ON CONFLICT (tracked_train_id,
-        // dedup_key) DO NOTHING` only ever needs to make THIS replay
-        // idempotent against itself.
+        // live consumer's for the same real event, which is accepted:
+        // `ON CONFLICT (tracked_train_id, dedup_key) DO NOTHING` only ever
+        // needs to make THIS replay idempotent against itself.
         //
         // A Cancellation or Reinstatement has no planned time; its own
         // event time (`actual_timestamp`) fills the key's timestamp slot
@@ -687,7 +687,7 @@ async fn replay_backlog_history(
             &row.train_id,
             &row.msg_type,
             event_type.as_deref(),
-            None,
+            row.loc_stanox.as_deref(),
             key_timestamp
                 .map(|t| t.timestamp_millis().to_string())
                 .as_deref(),
@@ -709,7 +709,7 @@ async fn replay_backlog_history(
             dedup_key: dedup,
             msg_type: row.msg_type.clone(),
             event_type,
-            loc_stanox: None, // never persisted by trust_event_backlog -- see the dedup_key note above
+            loc_stanox: row.loc_stanox.clone(),
             loc_crs: row.crs.clone(),
             planned_timestamp: planned,
             gbtt_timestamp: row.gbtt_timestamp,
@@ -3609,6 +3609,102 @@ mod db_tests {
             .execute(&pool)
             .await
             .ok();
+    }
+
+    /// DS-830: a backlog Movement stored with a NULL `crs` and its raw
+    /// STANOX (the STANOX is unmapped or ambiguous) is replayed, not lost:
+    /// its STANOX lands on `train_movement_events.loc_stanox` with `loc_crs`
+    /// NULL, becomes the train's last reported location (so the call does not
+    /// blank the earlier CRS location).
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                a_replayed_unmapped_movement_carries_its_stanox -- --ignored --test-threads=1`"]
+    async fn a_replayed_unmapped_movement_carries_its_stanox() {
+        let pool = connect().await;
+        let user_id = "TEST-BACKLOG-STANOX-USER";
+        let train_id = "TEST-BACKLOG-STANOX-TID";
+        let train_uid = "C99830";
+        cleanup_absolute_time_fixture(&pool, &[user_id], &[train_id], train_uid).await;
+        sqlx::query("INSERT INTO users (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING")
+            .bind(user_id)
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .expect("seed fixture user");
+
+        let service_date: NaiveDate = "2026-09-05".parse().unwrap();
+        let departed: DateTime<Utc> = "2026-09-05T18:15:00Z".parse().unwrap();
+        let passed: DateTime<Utc> = "2026-09-05T18:40:00Z".parse().unwrap();
+        // Explicit `received_at`: the replay orders by it, and one INSERT
+        // statement gives every row the same NOW().
+        sqlx::query(
+            "INSERT INTO trust_event_backlog \
+                (crs, train_uid, train_id, service_date, msg_type, event_type, \
+                 planned_timestamp, actual_timestamp, variation_status, dedup_key, loc_stanox, \
+                 received_at) \
+             VALUES (NULL, $1, $2, $3, '0001', NULL, NULL, NULL, NULL, 'test-stanox-activation', \
+                     NULL, NOW() - INTERVAL '3 minutes'), \
+                    ('EUS', NULL, $2, $3, '0003', 'DEPARTURE', $4, $4, 'ON TIME', \
+                     'test-stanox-departure', '72410', NOW() - INTERVAL '2 minutes'), \
+                    (NULL, NULL, $2, $3, '0003', 'ARRIVAL', $5, $5, 'ON TIME', \
+                     'test-stanox-unmapped', '87701', NOW() - INTERVAL '1 minute')",
+        )
+        .bind(train_uid)
+        .bind(train_id)
+        .bind(service_date)
+        .bind(departed)
+        .bind(passed)
+        .execute(&pool)
+        .await
+        .expect("seed backlog rows");
+
+        let (tracked_train_id,): (i64,) = sqlx::query_as(
+            "INSERT INTO train_subscriptions (user_id, service_date, pin_origin_crs, pin_scheduled_departure) \
+             VALUES ($1, $2, $3, $4) RETURNING id",
+        )
+        .bind(user_id)
+        .bind(service_date)
+        .bind("EUS")
+        .bind(departed)
+        .fetch_one(&pool)
+        .await
+        .expect("seed pin");
+        let matched = attempt_backlog_match(&pool, tracked_train_id, "EUS", departed)
+            .await
+            .expect("attempt_backlog_match");
+        assert!(matched);
+
+        let events: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT m.event_type, m.loc_stanox, m.loc_crs FROM train_movement_events m \
+             JOIN train_subscriptions tt ON tt.trains_id = m.trains_id \
+             WHERE tt.id = $1 AND m.msg_type = '0003' ORDER BY m.planned_timestamp",
+        )
+        .bind(tracked_train_id)
+        .fetch_all(&pool)
+        .await
+        .expect("read back the replayed movements");
+        let location: Option<String> = sqlx::query_scalar(
+            "SELECT s.last_reported_location FROM train_current_state s \
+             JOIN train_subscriptions tt ON tt.trains_id = s.trains_id WHERE tt.id = $1",
+        )
+        .bind(tracked_train_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read back the current state");
+        cleanup_absolute_time_fixture(&pool, &[user_id], &[train_id], train_uid).await;
+
+        assert_eq!(
+            events,
+            vec![
+                (
+                    "DEPARTURE".to_string(),
+                    Some("72410".to_string()),
+                    Some("EUS".to_string())
+                ),
+                ("ARRIVAL".to_string(), Some("87701".to_string()), None),
+            ]
+        );
+        assert_eq!(location.as_deref(), Some("87701"));
     }
 
     /// DS-118 (ingest phase 5, release D): the api's role may only read the
