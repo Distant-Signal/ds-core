@@ -1,0 +1,60 @@
+id = "gwr-cherwell-valley"
+name = "Cherwell Valley Line"
+mode = "national-rail"
+category = "regional"
+operators = ["GW"]
+# Great Western Railway's stopping service between Didcot Parkway, Oxford and
+# Banbury along the Cherwell Valley line
+# (en.wikipedia.org/wiki/Cherwell_Valley_line): about 11 trains a day each
+# way on weekdays and Saturdays, summer Sundays only. Heyford, Kings Sutton
+# and Banbury are confirmed by DS's timetable; Tackley (CRS TAC, not TAK) by
+# reference-data and Wikipedia (the same GWR service stops there), but the
+# research did not count its calls in DS. Radley, Culham and Appleford
+# (Didcot to Oxford) are not listed, nor are Oxford Parkway and Bicester
+# (the Chiltern route).
+sample_stations = ["BAN", "HYD"]
+destination_crs_filter = ["BAN", "DID"]
+match_keywords = ["Cherwell Valley"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# DID is the junction onto the shared `gwr-trunk-paddington` segment, as in
+# gwr-cotswold.toml. The Didcot to Oxford track is also gwr-thames-valley's,
+# but that file keeps one whole-route segment, which is not reused here.
+[[stations]]
+crs = "DID"
+tiploc = "DIDCOTP"
+role = "junction"
+segment = "gwr-trunk-paddington"
+
+[[stations]]
+crs = "OXF"
+tiploc = "OXFD"
+role = "major"
+segment = "gwr-cherwell-valley"
+
+[[stations]]
+crs = "TAC"
+tiploc = "TACKLEY"
+role = "minor"
+segment = "gwr-cherwell-valley"
+
+[[stations]]
+crs = "HYD"
+tiploc = "HEYFORD"
+role = "minor"
+segment = "gwr-cherwell-valley"
+
+[[stations]]
+crs = "KGS"
+tiploc = "KINSSTN"
+role = "minor"
+segment = "gwr-cherwell-valley"
+
+[[stations]]
+crs = "BAN"
+tiploc = "BNBR"
+role = "terminus"
+segment = "gwr-cherwell-valley"

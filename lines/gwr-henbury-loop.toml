@@ -1,0 +1,56 @@
+id = "gwr-henbury-loop"
+name = "Henbury Loop Line"
+mode = "national-rail"
+category = "commuter"
+operators = ["GW"]
+# Great Western Railway. Bristol Brabazon opened to passengers on 23 November
+# 2026 (en.wikipedia.org/wiki/Bristol_Brabazon_railway_station): an hourly
+# service from Bristol Temple Meads via Lawrence Hill, Stapleton Road,
+# Ashley Down and Filton Abbey Wood. The published timetable runs 16 to 36
+# trains a day each way, all permanent after 13 December 2026. Henbury (HBR)
+# is planned for 2028 and is deliberately not listed.
+sample_stations = ["BBZ"]
+match_keywords = ["Henbury Loop", "Bristol Brabazon"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# Segments: only BBZ is used by no other line, so it has the exclusive
+# `gwr-henbury-loop` segment. Temple Meads to Stapleton Road is shared with
+# gwr-severn-beach and gwr-bristol-gloucester (`gwr-bristol-stapleton-road`,
+# SRD the junction); Ashley Down and Filton Abbey Wood are shared with
+# gwr-bristol-gloucester (`gwr-filton-bank`, FIT the junction where the loop
+# leaves). The whole-route segments of those two lines are not reused, so an
+# incident on the Severn Beach or Gloucester lines proper does not reach
+# this line.
+[[stations]]
+crs = "BRI"
+tiploc = "BRSTLTM"
+role = "terminus"
+segment = "gwr-bristol-stapleton-road"
+
+[[stations]]
+crs = "LWH"
+role = "minor"
+segment = "gwr-bristol-stapleton-road"
+
+[[stations]]
+crs = "SRD"
+role = "junction"
+segment = "gwr-bristol-stapleton-road"
+
+[[stations]]
+crs = "ASD"
+role = "minor"
+segment = "gwr-filton-bank"
+
+[[stations]]
+crs = "FIT"
+role = "junction"
+segment = "gwr-filton-bank"
+
+[[stations]]
+crs = "BBZ"
+role = "terminus"
+segment = "gwr-henbury-loop"
