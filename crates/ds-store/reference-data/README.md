@@ -14,11 +14,26 @@ reference data files, and their terms, are listed in `reference-data/README.md`.
 
 ## `station-crs-groups.csv`
 
-Columns `group_crs,member_crs,role`: a row for every member of a group,
+Columns `group_crs,member_crs,role,label`: a row for every member of a group,
 including the group's own CRS, whose row has role `public`. A lookup for a
 group's CRS expands to every member's TIPLOCs; a lookup for a member's own
 CRS stays narrow (one-way). A CRS is in at most one group, so a public CRS is
 never another group's member.
+
+`label` is optional (empty in the CSV, NULL in the table) and only on member
+rows: the name a board shows for rows at that member where the CORPUS names
+carry no marker (`StationGroups::label_of`). It must be non-blank sentence
+case with no dashes or ellipses and unique within its group (checked by the
+validator, `from_rows` and the loader). Migration `20261129150000` adds the
+column and labels `SPL` "Thameslink platforms" (STPXBOX, platforms A and B,
+all Thameslink), `SPX` "International platforms" (STPANCI, platforms 7 to
+10, Eurostar), `SDI` and `EBF` "International platforms" (the TIPLOCs whose
+names pair "international" with the "(domestic)" TIPLOCs, as STPANCI does
+with STPADOM; no calls in the current timetable) and `HII` "Overground
+platforms" (HIGHBYA, platforms 7 and 8, all London Overground). `RDZ` has no
+label: RDNG4AB carries platforms 4, 5 and 6, not only the "4A and 4B" of its
+vendored name. A label rests on the timetable's platforms and operators at
+that TIPLOC, so check them before adding one.
 
 The groups: the three multi-station ones (`STP` over `SPL` and `SPX`, `SFA`
 over `SDI`, `EBD` over `EBF`; migration `20261129100000`) and the
@@ -35,11 +50,12 @@ one named station a second CRS and TIPLOC for a platform set. `LVL` and
 Street low level and then at Central, so both codes carry the same trains.
 
 To change it, add a migration that inserts or updates `station_crs_groups`
-and edit the CSV in the same PR: `ds_store::station_groups`' DB test checks the
+and edit the CSV in the same PR (a label migration's
+`(member, label)` tuples are checked against the CSV's `label` column too): `ds_store::station_groups`' DB test checks the
 migrated table equals the CSV (its no-database test checks the CSV against
 every seed migration in order, so add the new migration to its
 `SEED_MIGRATIONS`), and `line-catalogue-validator` checks the shape
 and that every CRS is in `reference-data/crs-tiploc.csv` (run as part of
 `cargo run -p line-catalogue-validator`). Read it with
 `ds_store::station_groups::StationGroups::load` (`expand`, `same_station`,
-`group_of`).
+`group_of`, `label_of`).

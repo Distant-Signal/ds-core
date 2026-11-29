@@ -4,7 +4,8 @@
 //! `STPXBOX`) and `SPX` (the international platforms, TIPLOC `STPANCI`).
 //!
 //! The `station_crs_groups` table (migrations 20261129100000,
-//! 20261129120000 and 20261129140000) holds a row for every member of a group including the
+//! 20261129120000, 20261129140000 and, for the `label` column,
+//! 20261129150000) holds a row for every member of a group including the
 //! group's own CRS, whose row has role `public`. The source of truth is
 //! `reference-data/station-crs-groups.csv`, which the seed migrations
 //! together equal (a test in this module checks it).
@@ -19,6 +20,9 @@
 //! - [`StationGroups::same_station`] is symmetric: two CRS codes are one
 //!   station when they are equal or share a group. Use it to decide whether
 //!   a stop belongs to a requested station, not to widen a lookup.
+//! - [`StationGroups::label_of`] is a member's optional label for a board
+//!   row at that member ("Thameslink platforms"): `None` for a public CRS,
+//!   an unlabelled member and a CRS in no group.
 //! - Every input is trimmed and upper-cased first ([`normalize_code`]).
 //!
 //! The table is tiny and static: load it once at startup
@@ -36,7 +40,8 @@ use sqlx::PgPool;
 use crate::freshness::normalize_code;
 use crate::validate::is_crs_code;
 
-/// The CSV every deployment's table equals: `group_crs,member_crs,role`.
+/// The CSV every deployment's table equals: `group_crs,member_crs,role,label`
+/// (`label` is empty for no label).
 pub const STATION_CRS_GROUPS_CSV: &str = include_str!("../reference-data/station-crs-groups.csv");
 
 /// The `role` of a group's own CRS row.
@@ -51,6 +56,8 @@ pub struct StationGroups {
     members: BTreeMap<String, Vec<String>>,
     /// Every CRS in a group (the public one included) -> its group CRS.
     group_of: HashMap<String, String>,
+    /// Member CRS -> its label, for the members that have one.
+    labels: HashMap<String, String>,
 }
 
 impl StationGroups {
@@ -59,6 +66,7 @@ impl StationGroups {
     /// upper-case CRS codes, a role of `public` or `member`, `public` exactly
     /// where member equals group, one public row per group, and a CRS in at
     /// most one group (which also keeps a public CRS out of other groups).
+    /// No row has a label; see [`Self::from_labelled_rows`].
     pub fn from_rows<I, A, B, C>(rows: I) -> Result<Self>
     where
         I: IntoIterator<Item = (A, B, C)>,
@@ -66,10 +74,29 @@ impl StationGroups {
         B: AsRef<str>,
         C: AsRef<str>,
     {
+        Self::from_labelled_rows(
+            rows.into_iter()
+                .map(|(group, member, role)| (group, member, role, None::<&str>)),
+        )
+    }
+
+    /// [`Self::from_rows`] with a fourth, optional label per row. A label is
+    /// non-blank, only on a `member` row, and unique within its group;
+    /// `None` means no label.
+    pub fn from_labelled_rows<I, A, B, C, D>(rows: I) -> Result<Self>
+    where
+        I: IntoIterator<Item = (A, B, C, Option<D>)>,
+        A: AsRef<str>,
+        B: AsRef<str>,
+        C: AsRef<str>,
+        D: AsRef<str>,
+    {
         let mut public: HashSet<String> = HashSet::new();
         let mut group_of: HashMap<String, String> = HashMap::new();
         let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (group, member, role) in rows {
+        let mut labels: HashMap<String, String> = HashMap::new();
+        let mut group_labels: HashSet<(String, String)> = HashSet::new();
+        for (group, member, role, label) in rows {
             let (group, member, role) = (group.as_ref(), member.as_ref(), role.as_ref());
             if ![group, member]
                 .iter()
@@ -91,6 +118,19 @@ impl StationGroups {
             if let Some(previous) = group_of.insert(member.to_owned(), group.to_owned()) {
                 bail!("station_crs_groups: {member} is in {previous} and {group}");
             }
+            if let Some(label) = label {
+                let label = label.as_ref();
+                if label.trim().is_empty() || label != label.trim() {
+                    bail!("station_crs_groups: {group}/{member}: the label {label:?} is blank");
+                }
+                if is_public {
+                    bail!("station_crs_groups: {group}/{member}: the public row has no label");
+                }
+                if !group_labels.insert((group.to_owned(), label.to_owned())) {
+                    bail!("station_crs_groups: {group}: the label {label:?} is used twice");
+                }
+                labels.insert(member.to_owned(), label.to_owned());
+            }
             if is_public {
                 public.insert(group.to_owned());
             }
@@ -106,34 +146,45 @@ impl StationGroups {
             // Public CRS first, the others in a stable order.
             list.sort_by(|a, b| (a != group, a).cmp(&(b != group, b)));
         }
-        Ok(Self { members, group_of })
+        Ok(Self {
+            members,
+            group_of,
+            labels,
+        })
     }
 
     /// The groups in `reference-data/station-crs-groups.csv`, without a
-    /// database (tests; a service that cannot reach the table).
+    /// database (tests; a service that cannot reach the table). The header
+    /// is `group_crs,member_crs,role,label`, or without `label` (an older
+    /// CSV: no labels).
     pub fn from_csv(csv: &str) -> Result<Self> {
         let mut lines = csv.lines().map(str::trim).filter(|l| !l.is_empty());
-        if lines.next() != Some("group_crs,member_crs,role") {
-            bail!("station-crs-groups.csv: the header must be group_crs,member_crs,role");
-        }
+        let columns = match lines.next() {
+            Some("group_crs,member_crs,role") => 3,
+            Some("group_crs,member_crs,role,label") => 4,
+            _ => bail!(
+                "station-crs-groups.csv: the header must be group_crs,member_crs,role[,label]"
+            ),
+        };
         let mut rows = Vec::new();
         for line in lines {
             let cols: Vec<&str> = line.split(',').map(str::trim).collect();
-            let [group, member, role] = cols.as_slice() else {
-                bail!("station-crs-groups.csv: expected 3 columns in {line:?}");
-            };
-            rows.push((*group, *member, *role));
+            if cols.len() != columns {
+                bail!("station-crs-groups.csv: expected {columns} columns in {line:?}");
+            }
+            let label = cols.get(3).copied().filter(|l| !l.is_empty());
+            rows.push((cols[0], cols[1], cols[2], label));
         }
-        Self::from_rows(rows)
+        Self::from_labelled_rows(rows)
     }
 
     /// Read every group from `station_crs_groups`.
     pub async fn load(pool: &PgPool) -> Result<Self> {
-        let rows: Vec<(String, String, String)> =
-            sqlx::query_as("SELECT group_crs, member_crs, role FROM station_crs_groups")
+        let rows: Vec<(String, String, String, Option<String>)> =
+            sqlx::query_as("SELECT group_crs, member_crs, role, label FROM station_crs_groups")
                 .fetch_all(pool)
                 .await?;
-        Self::from_rows(rows)
+        Self::from_labelled_rows(rows)
     }
 
     /// The CRS codes a lookup for `crs` covers: all of the group's members
@@ -154,6 +205,13 @@ impl StationGroups {
     /// CRS), or `None` for a CRS in no group.
     pub fn group_of(&self, crs: &str) -> Option<&str> {
         self.group_of.get(&normalize_code(crs)).map(String::as_str)
+    }
+
+    /// The label of the member `crs` for a board row at it ("Thameslink
+    /// platforms"), or `None` for a public CRS, a member without a label and
+    /// a CRS in no group.
+    pub fn label_of(&self, crs: &str) -> Option<&str> {
+        self.labels.get(&normalize_code(crs)).map(String::as_str)
     }
 
     /// Whether `crs` is a group's public CRS.
@@ -295,37 +353,146 @@ mod tests {
     fn the_csv_header_and_columns_are_checked() {
         assert!(StationGroups::from_csv("a,b,c\nSTP,STP,public\n").is_err());
         assert!(StationGroups::from_csv("group_crs,member_crs,role\nSTP,STP\n").is_err());
+        assert!(
+            StationGroups::from_csv("group_crs,member_crs,role,label\nSTP,STP,public\n").is_err()
+        );
+    }
+
+    #[test]
+    fn labels_come_from_member_rows_only() {
+        let g = seeded();
+        assert_eq!(g.label_of("SPL"), Some("Thameslink platforms"));
+        assert_eq!(g.label_of(" spx "), Some("International platforms"));
+        assert_eq!(g.label_of("SDI"), Some("International platforms"));
+        assert_eq!(g.label_of("EBF"), Some("International platforms"));
+        assert_eq!(g.label_of("HII"), Some("Overground platforms"));
+        // A public CRS, an unlabelled member and a CRS in no group.
+        assert_eq!(g.label_of("STP"), None);
+        assert_eq!(g.label_of("RDZ"), None);
+        assert_eq!(g.label_of("PDX"), None);
+        assert_eq!(g.label_of("KGX"), None);
+        assert_eq!(g.label_of(""), None);
+        // Labels leave expansion and station identity alone.
+        assert_eq!(g.expand("STP"), ["STP", "SPL", "SPX"]);
+        assert!(g.same_station("SPL", "SPX"));
+    }
+
+    #[test]
+    fn an_old_csv_or_unlabelled_rows_load_without_labels() {
+        let old = "group_crs,member_crs,role\nSTP,STP,public\nSTP,SPL,member\n";
+        let g = StationGroups::from_csv(old).unwrap();
+        assert_eq!(g.expand("STP"), ["STP", "SPL"]);
+        assert_eq!(g.label_of("SPL"), None);
+        let g =
+            StationGroups::from_rows([("STP", "STP", "public"), ("STP", "SPL", "member")]).unwrap();
+        assert_eq!(g.label_of("SPL"), None);
+        // An empty label column cell is no label.
+        let g = StationGroups::from_csv(
+            "group_crs,member_crs,role,label\nSTP,STP,public,\nSTP,SPL,member,\n",
+        )
+        .unwrap();
+        assert_eq!(g.label_of("SPL"), None);
+    }
+
+    #[test]
+    fn label_shape_is_enforced() {
+        let rows = |r: &[(
+            &'static str,
+            &'static str,
+            &'static str,
+            Option<&'static str>,
+        )]| { StationGroups::from_labelled_rows(r.iter().copied()) };
+        let base = ("STP", "STP", "public", None);
+        assert!(rows(&[base, ("STP", "SPL", "member", Some("Thameslink platforms"))]).is_ok());
+        assert!(rows(&[base, ("STP", "SPL", "member", Some(""))]).is_err());
+        assert!(rows(&[base, ("STP", "SPL", "member", Some("  "))]).is_err());
+        assert!(rows(&[base, ("STP", "SPL", "member", Some(" Low level"))]).is_err());
+        // The public row takes no label.
+        assert!(
+            rows(&[
+                ("STP", "STP", "public", Some("Main")),
+                ("STP", "SPL", "member", None)
+            ])
+            .is_err()
+        );
+        // One label twice in a group; the same label in two groups is fine.
+        assert!(
+            rows(&[
+                base,
+                ("STP", "SPL", "member", Some("Low level")),
+                ("STP", "SPX", "member", Some("Low level")),
+            ])
+            .is_err()
+        );
+        assert!(
+            rows(&[
+                base,
+                ("STP", "SPL", "member", Some("Low level")),
+                ("SFA", "SFA", "public", None),
+                ("SFA", "SDI", "member", Some("Low level")),
+            ])
+            .is_ok()
+        );
     }
 
     /// Every seed migration, in order: the CSV is their union.
-    const SEED_MIGRATIONS: [&str; 3] = [
+    const SEED_MIGRATIONS: [&str; 4] = [
         include_str!("../migrations/20261129100000_station_crs_groups.sql"),
         include_str!("../migrations/20261129120000_station_crs_groups_platform_sets.sql"),
         include_str!("../migrations/20261129140000_station_crs_groups_liverpool.sql"),
+        include_str!("../migrations/20261129150000_station_crs_groups_label.sql"),
     ];
 
-    /// The migrations' seeds and the CSV are the same rows.
+    /// The migrations' seeds and the CSV are the same rows: the three-column
+    /// `INSERT` tuples are the groups, the two-column `(member, label)`
+    /// tuples of the label migration are the labels.
     #[test]
     fn the_migration_seeds_equal_the_csv() {
-        let mut seed: Vec<String> = SEED_MIGRATIONS
-            .iter()
-            .flat_map(|sql| sql.lines())
-            .filter_map(|l| {
-                let l = l.trim().trim_end_matches([',', ';']);
-                let l = l.strip_prefix('(')?.strip_suffix(')')?;
-                l.starts_with('\'').then(|| l.replace(['\'', ' '], ""))
-            })
-            .collect();
-        let mut csv: Vec<String> = STATION_CRS_GROUPS_CSV
-            .lines()
-            .skip(1)
-            .map(|l| l.trim().to_owned())
-            .filter(|l| !l.is_empty())
-            .collect();
+        let mut seed: Vec<String> = Vec::new();
+        let mut labels: BTreeMap<String, String> = BTreeMap::new();
+        for line in SEED_MIGRATIONS.iter().flat_map(|sql| sql.lines()) {
+            let l = line.trim().trim_end_matches([',', ';']);
+            let Some(l) = l.strip_prefix('(').and_then(|l| l.strip_suffix(')')) else {
+                continue;
+            };
+            if !l.starts_with('\'') {
+                continue;
+            }
+            let cols: Vec<&str> = l.split(',').map(|c| c.trim().trim_matches('\'')).collect();
+            match cols.as_slice() {
+                [group, member, role] => seed.push(format!("{group},{member},{role}")),
+                [member, label] => {
+                    assert!(
+                        labels
+                            .insert((*member).to_owned(), (*label).to_owned())
+                            .is_none(),
+                        "{member} is labelled twice"
+                    );
+                }
+                other => panic!("unexpected seed tuple {other:?}"),
+            }
+        }
+        let mut csv: Vec<String> = Vec::new();
+        let mut csv_labels: BTreeMap<String, String> = BTreeMap::new();
+        for line in STATION_CRS_GROUPS_CSV.lines().skip(1).map(str::trim) {
+            if line.is_empty() {
+                continue;
+            }
+            let cols: Vec<&str> = line.split(',').collect();
+            let [group, member, role, label] = cols.as_slice() else {
+                panic!("expected 4 columns in {line:?}");
+            };
+            csv.push(format!("{group},{member},{role}"));
+            if !label.is_empty() {
+                csv_labels.insert((*member).to_owned(), (*label).to_owned());
+            }
+        }
         seed.sort();
         csv.sort();
         assert_ne!(csv.len(), 0);
         assert_eq!(seed, csv);
+        assert_ne!(csv_labels.len(), 0);
+        assert_eq!(labels, csv_labels);
     }
 }
 
@@ -345,6 +512,36 @@ mod db_tests {
         );
         assert_eq!(loaded.expand("STP"), ["STP", "SPL", "SPX"]);
         assert_eq!(loaded.expand("SPL"), ["SPL"]);
+        assert_eq!(loaded.label_of("SPL"), Some("Thameslink platforms"));
+        assert_eq!(loaded.label_of("STP"), None);
+        assert_eq!(loaded.label_of("RDZ"), None);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    #[ignore = "needs DATABASE_URL (a role that can create databases)"]
+    async fn the_label_column_is_nullable_text_and_the_seed_is_idempotent(pool: PgPool) {
+        // The public rows carry no label; re-running the seed's UPDATE keeps
+        // an existing label and fills only NULLs.
+        let public_labels: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM station_crs_groups WHERE role = 'public' AND label IS NOT NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(public_labels, 0);
+        sqlx::query("UPDATE station_crs_groups SET label = 'Kept' WHERE member_crs = 'SPL'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../migrations/20261129150000_station_crs_groups_label.sql"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let loaded = StationGroups::load(&pool).await.unwrap();
+        assert_eq!(loaded.label_of("SPL"), Some("Kept"));
+        assert_eq!(loaded.label_of("SPX"), Some("International platforms"));
     }
 
     #[sqlx::test(migrations = "./migrations")]
