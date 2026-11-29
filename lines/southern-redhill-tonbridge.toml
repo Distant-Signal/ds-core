@@ -1,0 +1,72 @@
+id = "southern-redhill-tonbridge"
+name = "Redhill to Tonbridge Line (North Downs, Southern)"
+mode = "national-rail"
+category = "regional"
+operators = ["SN"]
+
+# The Southern Redhill - Tonbridge stopping service (the eastern end of the
+# North Downs route): Nutfield, Godstone, Edenbridge, Penshurst and Leigh were in
+# no line, so an incident "between Edenbridge and Tonbridge" matched
+# nothing. About 23 trains each way a day on weekdays; Hildenborough is served
+# by Southeastern, not these trains.
+#
+# Both ends meet other lines (Redhill: the Brighton Main Line;
+# Tonbridge: the Southeastern main line), but the whole route stays on this
+# line's own segment: those lines' segments (`southern-bml-redhill`,
+# `seml-weald`) also hold many stations this line never reaches (Horley,
+# Salfords, Sevenoaks...), and sharing them would make an incident there
+# count as affecting this line. RDH and TON are baselined as
+# exclusive-on-several-lines, like Redhill already is on its other lines.
+#
+# Sample stations are intermediate ones: the destination filter holds both
+# termini, and a station never yields departures to itself.
+sample_stations = ["GDN", "EBR", "PHR"]
+destination_crs_filter = ["TON", "RDH"]
+match_keywords = ["Redhill to Tonbridge", "Tonbridge to Redhill"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "RDH"
+role = "terminus"
+segment = "southern-redhill-tonbridge"
+# Redhill. This line's terminus, where it meets the Brighton Main Line (see the note at the top).
+
+[[stations]]
+crs = "NUF"
+role = "minor"
+segment = "southern-redhill-tonbridge"
+# Nutfield.
+
+[[stations]]
+crs = "GDN"
+role = "minor"
+segment = "southern-redhill-tonbridge"
+# Godstone.
+
+[[stations]]
+crs = "EBR"
+role = "minor"
+segment = "southern-redhill-tonbridge"
+# Edenbridge (Kent). Not Edenbridge Town (EBT) on the Oxted line, so "Edenbridge"
+# alone is deliberately not a match keyword.
+
+[[stations]]
+crs = "PHR"
+role = "minor"
+segment = "southern-redhill-tonbridge"
+# Penshurst.
+
+[[stations]]
+crs = "LIH"
+role = "minor"
+segment = "southern-redhill-tonbridge"
+# Leigh (Kent).
+
+[[stations]]
+crs = "TON"
+role = "terminus"
+segment = "southern-redhill-tonbridge"
+# Tonbridge. This line's terminus, where it meets the Southeastern main line (see the note at the top).
