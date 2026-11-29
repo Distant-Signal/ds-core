@@ -70,11 +70,16 @@ delay_threshold_minutes = 10
 # with this line's own exclusive segment name below purely as a
 # documentation choice; an incident here matches all three lines as station
 # overlap regardless of which segment name is used.
+# BRI, LWH and SRD sit on the narrow `gwr-bristol-stapleton-road` segment,
+# shared with gwr-bristol-gloucester and gwr-henbury-loop, whose trains use
+# the same track as far as Stapleton Road (Narroways Hill Junction, where
+# this line branches off, is just beyond it). SRD is the junction, so it
+# belongs to the shared segment; this line's own segment starts at MTP.
 [[stations]]
 crs = "BRI"
 tiploc = "BRSTLTM"
 role = "terminus"
-segment = "gwr-severn-beach"
+segment = "gwr-bristol-stapleton-road"
 
 # --- Severn Beach line (Bristol Temple Meads - Avonmouth - Severn Beach) ---
 #
@@ -98,12 +103,12 @@ segment = "gwr-severn-beach"
 [[stations]]
 crs = "LWH"
 role = "minor"
-segment = "gwr-severn-beach"
+segment = "gwr-bristol-stapleton-road"
 
 [[stations]]
 crs = "SRD"
 role = "minor"
-segment = "gwr-severn-beach"
+segment = "gwr-bristol-stapleton-road"
 
 [[stations]]
 crs = "MTP"

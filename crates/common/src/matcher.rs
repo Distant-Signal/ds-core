@@ -5588,6 +5588,7 @@ mod tests {
                 "xc-south-coast".to_string(),
                 "gwr-golden-valley".to_string(),
                 "gwr-transwilts".to_string(),
+                "gwr-cherwell-valley".to_string(),
             ])
         );
         for m in &matches {
@@ -6207,6 +6208,8 @@ mod tests {
                 "gwr-cotswold".to_string(),
                 "xc-south-coast".to_string(),
                 "chiltern-oxford".to_string(),
+                // The Didcot-Oxford-Banbury line, on its own segment.
+                "gwr-cherwell-valley".to_string(),
             ])
         );
         for m in &matches {
@@ -13327,7 +13330,76 @@ mod tests {
         assert!(wakefield.ends_with(&["SES".into(), "AWK".into(), "BYK".into(), "DON".into()]));
         assert_eq!(
             station_list("gwr-bristol-gloucester"),
-            ["BRI", "FIT", "BPW", "YAE", "CDU", "GCR", "CNM"]
+            [
+                "BRI", "LWH", "SRD", "ASD", "FIT", "BPW", "YAE", "CDU", "GCR", "CNM"
+            ]
+        );
+        assert_eq!(
+            station_list("gwr-henbury-loop"),
+            ["BRI", "LWH", "SRD", "ASD", "FIT", "BBZ"]
+        );
+        assert_eq!(
+            station_list("gwr-cherwell-valley"),
+            ["DID", "OXF", "TAC", "HYD", "KGS", "BAN"]
+        );
+    }
+
+    // The Henbury Loop shares only the Bristol-Filton track with the Severn
+    // Beach and Bristol to Gloucester lines: Brabazon is its own, Stapleton
+    // Road reaches all three as a shared stretch, and Severn Beach proper
+    // does not reach the loop.
+    #[test]
+    fn gwr_henbury_loop_shares_only_the_bristol_filton_track() {
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        let ids = |crs: &str| -> HashMap<String, MatchScope> {
+            let inc = incident(
+                "GW-HL",
+                "Signal failure",
+                "Signal failure.",
+                &["GW"],
+                &[crs],
+            );
+            lines_affected_by(&inc, &lines, &registry)
+                .iter()
+                .map(|m| (m.line.id.clone(), m.scope))
+                .collect()
+        };
+        assert_eq!(
+            ids("BBZ"),
+            HashMap::from([("gwr-henbury-loop".to_string(), MatchScope::ExclusiveSegment)])
+        );
+        assert_eq!(
+            ids("SRD"),
+            HashMap::from([
+                ("gwr-henbury-loop".to_string(), MatchScope::SharedSegment),
+                ("gwr-severn-beach".to_string(), MatchScope::SharedSegment),
+                (
+                    "gwr-bristol-gloucester".to_string(),
+                    MatchScope::SharedSegment
+                ),
+            ])
+        );
+        assert_eq!(
+            ids("ASD"),
+            HashMap::from([
+                ("gwr-henbury-loop".to_string(), MatchScope::SharedSegment),
+                (
+                    "gwr-bristol-gloucester".to_string(),
+                    MatchScope::SharedSegment
+                ),
+            ])
+        );
+        assert_eq!(
+            ids("SVB"),
+            HashMap::from([("gwr-severn-beach".to_string(), MatchScope::ExclusiveSegment)])
+        );
+        assert_eq!(
+            ids("YAE"),
+            HashMap::from([(
+                "gwr-bristol-gloucester".to_string(),
+                MatchScope::ExclusiveSegment
+            )])
         );
     }
 

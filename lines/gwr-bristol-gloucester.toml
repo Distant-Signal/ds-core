@@ -94,12 +94,35 @@ delay_threshold_minutes = 10
 crs = "BRI"
 tiploc = "BRSTLTM"
 role = "terminus"
-segment = "gwr-bristol-gloucester"
+segment = "gwr-bristol-stapleton-road"
+
+# Lawrence Hill, Stapleton Road and Ashley Down: this line's trains call
+# at all three between Temple Meads and Filton Abbey Wood (the Filton Bank).
+# Temple Meads to Stapleton Road is the same track as gwr-severn-beach and
+# gwr-henbury-loop use, so those stations take the narrow shared
+# `gwr-bristol-stapleton-road` segment (SRD, where the Severn Beach line
+# branches, is the junction); Ashley Down and Filton Abbey Wood take
+# `gwr-filton-bank`, shared with gwr-henbury-loop only. This line's own
+# segment starts after Filton Abbey Wood.
+[[stations]]
+crs = "LWH"
+role = "minor"
+segment = "gwr-bristol-stapleton-road"
+
+[[stations]]
+crs = "SRD"
+role = "junction"
+segment = "gwr-bristol-stapleton-road"
+
+[[stations]]
+crs = "ASD"
+role = "minor"
+segment = "gwr-filton-bank"
 
 [[stations]]
 crs = "FIT"
-role = "major"
-segment = "gwr-bristol-gloucester"
+role = "junction"
+segment = "gwr-filton-bank"
 # Filton Abbey Wood: a major Bristol commuter station in its own right
 # (en.wikipedia.org/wiki/Filton_Abbey_Wood_railway_station), also the
 # junction for the MetroWest-reopened Henbury Loop service (not modelled

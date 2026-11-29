@@ -2,7 +2,11 @@ id = "gwr-south-wales"
 name = "South Wales Main Line"
 mode = "national-rail"
 category = "main-line"
-operators = ["GW"]
+operators = ["GW", "AW"]
+# Transport for Wales (AW) is an operator too: PYC, LLR, PCD, PYL, BAJ, BNF,
+# SKE and LAS have no Great Western call, only Transport for Wales ones
+# (owner decision, 2026-11-29). Its Cardiff to Swansea trains are therefore
+# this line's own trains for schedule membership.
 # Great Western Railway. ATOC code, FirstGroup-to-public-ownership timeline
 # and sourcing already documented in gwr-main-line.toml (Task 4.1) — not
 # re-derived here, since it's the same operator running this route.
