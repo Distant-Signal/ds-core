@@ -1,0 +1,63 @@
+id = "northern-doncaster-scunthorpe"
+name = "Doncaster - Scunthorpe"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+sample_stations = ["DON", "TNS", "SCU"]
+destination_crs_filter = ["SCU", "DON"]
+match_keywords = ["Doncaster to Scunthorpe", "Scunthorpe to Doncaster"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# Northern's Doncaster - Scunthorpe service via Thorne South (about 15 trains
+# a day, weekdays and Saturdays; TransPennine's Cleethorpes trains run over it
+# too and call at Thorne South, Crowle and Althorpe only twice a day). Thorne
+# South, Crowle and Althorpe were in no line, and incidents "between
+# Scunthorpe and Doncaster" were attributed only to `tpe-south`.
+#
+# Segments: Doncaster to Hatfield & Stainforth is the
+# `northern-doncaster-thorne-trunk` shared with `northern-doncaster-hull.toml`.
+# Scunthorpe is also a `tpe-south.toml` station but that file's one segment
+# covers the whole Manchester - Cleethorpes route, so sharing its name here
+# would turn every tpe-south incident into a shared-segment one; Scunthorpe
+# keeps this file's own segment, a deliberate baselined overlap.
+#
+# Operators: Northern only. TransPennine's trains over this stretch belong to
+# `tpe-south` (they are "shared" here), so they are not listed.
+
+[[stations]]
+crs = "DON"
+role = "terminus"
+segment = "northern-doncaster-thorne-trunk"
+
+[[stations]]
+crs = "KKS"
+role = "minor"
+segment = "northern-doncaster-thorne-trunk"
+
+[[stations]]
+crs = "HFS"
+role = "junction"
+segment = "northern-doncaster-thorne-trunk"
+
+[[stations]]
+crs = "TNS"
+role = "minor"
+segment = "northern-doncaster-scunthorpe"
+
+[[stations]]
+crs = "CWE"
+role = "minor"
+segment = "northern-doncaster-scunthorpe"
+
+[[stations]]
+crs = "ALP"
+role = "minor"
+segment = "northern-doncaster-scunthorpe"
+
+[[stations]]
+crs = "SCU"
+role = "terminus"
+segment = "northern-doncaster-scunthorpe"

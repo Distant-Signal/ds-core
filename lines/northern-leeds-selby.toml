@@ -186,10 +186,13 @@ segment = "northern-leeds-selby"
 # Wressle -- not called at by LNER's or Hull Trains' own King's Cross-Hull
 # services.
 
+# Gilberdyke to Hull is also the Goole - Hull track `northern-doncaster-hull.toml`
+# uses, so those stations carry the shared `northern-gilberdyke-hull-trunk`
+# segment (Gilberdyke is the junction: it stays on the shared segment).
 [[stations]]
 crs = "GBD"
 role = "junction"
-segment = "northern-leeds-selby"
+segment = "northern-gilberdyke-hull-trunk"
 # Gilberdyke -- the "Hull and Doncaster Branch" (a direct Doncaster route,
 # unmodelled by any file in this catalogue) diverges here per
 # Template:Selby Line. `northern-hull-scarborough.toml` independently flags
@@ -199,31 +202,31 @@ segment = "northern-leeds-selby"
 [[stations]]
 crs = "BMF"
 role = "minor"
-segment = "northern-leeds-selby"
+segment = "northern-gilberdyke-hull-trunk"
 # Broomfleet.
 
 [[stations]]
 crs = "BUH"
 role = "minor"
-segment = "northern-leeds-selby"
+segment = "northern-gilberdyke-hull-trunk"
 # Brough -- also an `lner-hull.toml`/`hull-trains.toml` station; CRS reused
 # unchanged from those files.
 
 [[stations]]
 crs = "FRY"
 role = "minor"
-segment = "northern-leeds-selby"
+segment = "northern-gilberdyke-hull-trunk"
 # Ferriby.
 
 [[stations]]
 crs = "HES"
 role = "minor"
-segment = "northern-leeds-selby"
+segment = "northern-gilberdyke-hull-trunk"
 # Hessle.
 
 [[stations]]
 crs = "HUL"
 role = "terminus"
-segment = "northern-leeds-selby"
+segment = "northern-gilberdyke-hull-trunk"
 # Hull Paragon Interchange -- also an `lner-hull.toml`/`hull-trains.toml`
 # terminus; CRS reused unchanged from those files.

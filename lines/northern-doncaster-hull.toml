@@ -1,0 +1,84 @@
+id = "northern-doncaster-hull"
+name = "Doncaster - Hull via Goole"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+sample_stations = ["DON", "GOO", "BUH", "HUL"]
+destination_crs_filter = ["HUL", "DON"]
+match_keywords = ["Doncaster to Hull", "Hull to Doncaster", "via Goole"]
+excluded_keywords = ["Cross Country"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# Northern's Doncaster - Hull service via Thorne, Goole and Gilberdyke (the
+# Hull and Doncaster branch), about 25 trains a day (DS timetable, every date
+# checked; Kirk Sandall and Hatfield & Stainforth 51 calls a weekday, Thorne
+# North 37, Saltmarshe 16). Kirk Sandall, Hatfield & Stainforth, Thorne North
+# and Saltmarshe were in no line. Incidents "between Doncaster and Hull via
+# Goole" were being attributed to unrelated lines.
+#
+# Segments: Doncaster to Hatfield & Stainforth is shared with
+# `northern-doncaster-scunthorpe.toml` (`northern-doncaster-thorne-trunk`;
+# Thorne Junction, where the Scunthorpe and Goole routes fork, has no station,
+# so Hatfield & Stainforth is the junction). Goole is a narrow junction
+# segment shared with `northern-pontefract-line.toml`; Gilberdyke to Hull is
+# the track `northern-leeds-selby.toml` uses
+# (`northern-gilberdyke-hull-trunk`). Broomfleet (BMF), called at by a few
+# trains, is on that file only.
+
+[[stations]]
+crs = "DON"
+role = "terminus"
+segment = "northern-doncaster-thorne-trunk"
+
+[[stations]]
+crs = "KKS"
+role = "minor"
+segment = "northern-doncaster-thorne-trunk"
+
+[[stations]]
+crs = "HFS"
+role = "junction"
+segment = "northern-doncaster-thorne-trunk"
+
+[[stations]]
+crs = "TNN"
+role = "minor"
+segment = "northern-doncaster-hull-goole"
+
+[[stations]]
+crs = "GOO"
+role = "junction"
+segment = "northern-goole-junction"
+
+[[stations]]
+crs = "SAM"
+role = "minor"
+segment = "northern-doncaster-hull-goole-east"
+
+[[stations]]
+crs = "GBD"
+role = "junction"
+segment = "northern-gilberdyke-hull-trunk"
+
+[[stations]]
+crs = "BUH"
+role = "minor"
+segment = "northern-gilberdyke-hull-trunk"
+
+[[stations]]
+crs = "FRY"
+role = "minor"
+segment = "northern-gilberdyke-hull-trunk"
+
+[[stations]]
+crs = "HES"
+role = "minor"
+segment = "northern-gilberdyke-hull-trunk"
+
+[[stations]]
+crs = "HUL"
+role = "terminus"
+segment = "northern-gilberdyke-hull-trunk"

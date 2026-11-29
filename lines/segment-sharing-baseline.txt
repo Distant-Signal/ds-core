@@ -46,7 +46,7 @@ exclusive-on-several-lines BSW chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines BTB emr-derwent-valley tpe-south
 exclusive-on-several-lines BTH gwr-heart-of-wessex gwr-main-line gwr-wessex-main
 exclusive-on-several-lines BTN southern-coastway-east southern-coastway-west
-exclusive-on-several-lines BUH hull-trains lner-hull northern-leeds-selby tpe-north-hull
+exclusive-on-several-lines BUH hull-trains lner-hull tpe-north-hull
 exclusive-on-several-lines BWD northern-liverpool-warrington-manchester tpe-south
 exclusive-on-several-lines BWK cross-country lner-ecml tpe-borders
 exclusive-on-several-lines CAR northern-cumbrian-coast northern-settle-carlisle northern-tyne-valley scotrail-glasgow-south-western tpe-anglo-scottish
@@ -148,7 +148,7 @@ exclusive-on-several-lines HRS lner-leeds northern-harrogate-line
 exclusive-on-several-lines HRW lnwr-euston-tring overground-lioness southern-west-london
 exclusive-on-several-lines HTN chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines HUD northern northern-huddersfield northern-penistone tpe-north tpe-north-hull tpe-north-scarborough tpe-north-teesside tpe-north-wakefield
-exclusive-on-several-lines HUL hull-trains lner-hull northern-hull-scarborough northern-leeds-selby tpe-north-hull
+exclusive-on-several-lines HUL hull-trains lner-hull northern-hull-scarborough tpe-north-hull
 exclusive-on-several-lines HUY northern northern-liverpool-st-helens-wigan
 exclusive-on-several-lines HWV elizabeth-heathrow heathrow-express
 exclusive-on-several-lines HWY chiltern-main-line chiltern-oxford
@@ -278,6 +278,7 @@ exclusive-on-several-lines SAV chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines SBJ wmr-snow-hill wmr-stourbridge-town
 exclusive-on-several-lines SBY hull-trains lner-hull northern-leeds-selby tpe-north-hull
 exclusive-on-several-lines SCG southeastern-north-kent thameslink-rainham
+exclusive-on-several-lines SCU northern-doncaster-scunthorpe tpe-south
 exclusive-on-several-lines SDH chiltern-main-line chiltern-oxford
 exclusive-on-several-lines SDN swr-netley-line xc-south-coast
 exclusive-on-several-lines SDR chiltern-main-line chiltern-oxford
