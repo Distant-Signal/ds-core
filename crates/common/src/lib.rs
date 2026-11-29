@@ -1725,6 +1725,17 @@ pub struct TrustBacklogEventMessage {
     /// `train_movement_events.platform` when the train is matched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platform: Option<String>,
+    /// The raw TRUST STANOX a Movement reports, kept whether or not
+    /// `stanox_crs` maps it (DS-830). `crs` is `None` when the STANOX is
+    /// unmapped or ambiguous; this carries the code itself, so the row is
+    /// stored and labelled rather than dropped. Stored as
+    /// `trust_event_backlog.loc_stanox` and replayed onto
+    /// `train_movement_events.loc_stanox`. `None` for every non-Movement
+    /// row and for a message from a consumer that predates the field.
+    /// Optional on the wire both ways, so an older consumer or `api`
+    /// interoperates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loc_stanox: Option<String>,
 }
 
 /// Response body of `POST /private/trust-event-backlog`, shared by `api`
@@ -1799,6 +1810,38 @@ mod trust_backlog_event_message_tests {
         older.as_object_mut().unwrap().remove("gbtt_timestamp");
         let event: TrustBacklogEventMessage = serde_json::from_value(older).unwrap();
         assert_eq!(event.gbtt_timestamp, None);
+    }
+
+    /// `loc_stanox` (DS-830) is optional on the wire both ways: a body from
+    /// a consumer that predates it parses as `None` and a `None` is not
+    /// serialized, so old and new services interoperate in either order; a
+    /// body that carries it, with no `crs` (an unmapped STANOX), round-trips.
+    #[test]
+    fn loc_stanox_round_trips_and_is_optional_on_the_wire() {
+        let old = serde_json::json!({
+            "crs": "WAT",
+            "train_id": "221832406",
+            "service_date": "2026-08-28",
+            "msg_type": "0003",
+            "event_type": "DEPARTURE",
+            "dedup_key": "k",
+        });
+        let event: TrustBacklogEventMessage = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(event.loc_stanox, None);
+        assert_eq!(serde_json::to_value(&event).unwrap(), old);
+
+        let unmapped = serde_json::json!({
+            "train_id": "221832406",
+            "service_date": "2026-08-28",
+            "msg_type": "0003",
+            "event_type": "ARRIVAL",
+            "dedup_key": "k2",
+            "loc_stanox": "87701",
+        });
+        let event: TrustBacklogEventMessage = serde_json::from_value(unmapped.clone()).unwrap();
+        assert_eq!(event.crs, None);
+        assert_eq!(event.loc_stanox.as_deref(), Some("87701"));
+        assert_eq!(serde_json::to_value(&event).unwrap(), unmapped);
     }
 }
 

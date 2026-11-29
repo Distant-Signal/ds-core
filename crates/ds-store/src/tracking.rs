@@ -1292,6 +1292,7 @@ mod db_tests {
         // again (not listed), so only trust-backlog-consumer forwards the
         // Reinstatement.
         let reinstatement = common::TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: None,
             train_uid: backlog_knows_uid.then(|| train_uid.to_string()),
             train_id: train_id.to_string(),
@@ -1475,6 +1476,7 @@ mod db_tests {
         actual: &str,
     ) -> common::TrustBacklogEventMessage {
         common::TrustBacklogEventMessage {
+            loc_stanox: None,
             crs: None,
             train_uid: Some(train.0.to_string()),
             train_id: train.1.to_string(),
