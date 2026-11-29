@@ -16,7 +16,8 @@ operators = ["LD"]
 # per Wikipedia) — that is a different route on different metals and is out
 # of scope for this file, which models only the King's Cross-Edinburgh-
 # Glasgow ECML service the gap-analysis document and task brief both
-# describe. Only `LD` is claimed here.
+# describe. Only `LD` is claimed here; the West Coast service is
+# `lumo-euston-stirling.toml`.
 
 sample_stations = ["NCL", "EDB", "GLQ"]
 # One representative intermediate station plus the terminus for each of this

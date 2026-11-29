@@ -1,0 +1,94 @@
+id = "lumo-euston-stirling"
+name = "Lumo: London Euston to Stirling"
+mode = "national-rail"
+category = "regional"
+# `LF` ("First Rail Stirling Lumo") is the code the timetable gives these
+# trains; `LD` is the code Lumo's incident notices carry for both of its
+# routes, and the incident matcher only resolves places against lines of the
+# incident's own operators, so both are listed (see `extra-toc-codes.csv` in
+# reference-data/ for why `LF` is not in the Knowledgebase list). `LD`'s
+# East Coast trains never run these stations, so it adds no schedule
+# members: it only lets a notice about the West Coast service reach this line.
+operators = ["LD", "LF"]
+# Lumo's West Coast Main Line service, London Euston to Stirling, launched
+# on 25 May 2026. Public calls (timetable, Wednesday 2 December 2026, about
+# ten trains a day): Milton Keynes Central, Nuneaton, Crewe, Preston,
+# Carlisle, Lockerbie, Motherwell, Whifflet, Greenfaulds, Larbert, Stirling;
+# a few trains run Euston to Preston only. `lumo.toml` is the East Coast
+# service.
+
+sample_stations = ["STG", "PRE"]
+# Up trains end at Euston, down trains at Stirling or Preston.
+destination_crs_filter = ["STG", "PRE", "EUS"]
+match_keywords = ["Lumo Stirling"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# Euston to Stirling, south to north. Everything as far as Carlisle and
+# Motherwell reuses the WCML files' own segment names (`wcml.toml`,
+# `wcml-scotland.toml`); Motherwell to Larbert goes over the Whifflet and
+# Cumbernauld lines and reuses `scotrail-argyle.toml`,
+# `scotrail-cumbernauld.toml` and `scotrail-stirling-dunblane.toml`'s names.
+# Junctions sit on shared segments.
+[[stations]]
+crs = "EUS"
+tiploc = "EUSTON"
+role = "terminus"
+segment = "wcml-london"
+
+[[stations]]
+crs = "MKC"
+role = "major"
+segment = "wcml-midlands"
+
+[[stations]]
+crs = "NUN"
+role = "minor"
+segment = "wcml-midlands"
+
+[[stations]]
+crs = "CRE"
+role = "junction"
+segment = "wcml-northwest"
+
+[[stations]]
+crs = "PRE"
+role = "major"
+segment = "wcml-northwest"
+
+[[stations]]
+crs = "CAR"
+role = "junction"
+segment = "wcml-north"
+
+[[stations]]
+crs = "LOC"
+role = "minor"
+segment = "wcml-scotland-trunk"
+
+[[stations]]
+crs = "MTH"
+role = "junction"
+segment = "wcml-scotland-glasgow"
+
+[[stations]]
+crs = "WFF"
+role = "minor"
+segment = "scotrail-argyle-whifflet-branch"
+
+[[stations]]
+crs = "GRL"
+role = "minor"
+segment = "scotrail-cumbernauld-greenfaulds-trunk"
+
+[[stations]]
+crs = "LBT"
+role = "junction"
+segment = "scotrail-stirling-dunblane-larbert-approach"
+
+[[stations]]
+crs = "STG"
+role = "terminus"
+segment = "scotrail-stirling-dunblane-larbert-approach"

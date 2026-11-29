@@ -90,6 +90,10 @@ pub fn parse_lines_unfiltered(lines_dir: &str) -> anyhow::Result<LineCatalogue> 
 pub mod reference_data {
     /// `reference-data/toc-codes.csv`: ATOC code, operator name.
     pub const TOC_CODES_CSV: &str = include_str!("../../../reference-data/toc-codes.csv");
+    /// `reference-data/extra-toc-codes.csv`: operator codes the timetable
+    /// uses that [`TOC_CODES_CSV`] lacks, same columns.
+    pub const EXTRA_TOC_CODES_CSV: &str =
+        include_str!("../../../reference-data/extra-toc-codes.csv");
     /// `reference-data/crs-tiploc.csv`: CRS, TIPLOC, name.
     pub const CRS_TIPLOC_CSV: &str = include_str!("../../../reference-data/crs-tiploc.csv");
 }
