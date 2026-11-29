@@ -262,7 +262,7 @@ exclusive-on-several-lines QRP overground-windrush southern-metro-crystal-palace
 exclusive-on-several-lines RAD gwr-thames-valley xc-south-coast
 exclusive-on-several-lines RCC northern-tees-valley tpe-north-teesside
 exclusive-on-several-lines RDG elizabeth-line gwr-reading-basingstoke gwr-thames-valley xc-south-coast
-exclusive-on-several-lines RDH southern-brighton-main-line swr-north-downs thameslink-southern
+exclusive-on-several-lines RDH southern-brighton-main-line southern-redhill-tonbridge swr-north-downs thameslink-southern
 exclusive-on-several-lines RDT thameslink-bedford thameslink-rainham
 exclusive-on-several-lines RDW gwr-reading-basingstoke gwr-thames-valley xc-south-coast
 exclusive-on-several-lines RET hull-trains northern-sheffield-lincoln
@@ -331,7 +331,7 @@ exclusive-on-several-lines THL lnwr-birmingham-crewe wcml-birmingham
 exclusive-on-several-lines THP southeastern-canterbury-west southeastern-chatham southeastern-highspeed
 exclusive-on-several-lines TIP wcml-birmingham xc-manchester
 exclusive-on-several-lines TLH gwr-thames-valley xc-south-coast
-exclusive-on-several-lines TON southeastern-hastings-line southeastern-main-line
+exclusive-on-several-lines TON southeastern-hastings-line southeastern-main-line southern-redhill-tonbridge
 exclusive-on-several-lines TRO gwr-heart-of-wessex gwr-transwilts gwr-wessex-main
 exclusive-on-several-lines TRU gwr-cornish-main-line gwr-maritime-line
 exclusive-on-several-lines TTF emr-regional greater-anglia-breckland-line
