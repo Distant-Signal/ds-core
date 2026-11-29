@@ -172,17 +172,22 @@ segment = "wcml-liverpool-branch"
 # of West Midlands Trains' existing hourly local service. CRS confirmed via
 # Wikipedia's "Hartford railway station" article and railwaycodes.org.uk.
 
+# Runcorn to Liverpool is shared track: Transport for Wales' Chester to
+# Liverpool trains join the Liverpool branch from the Halton Curve just south
+# of Runcorn, so `tfw-chester-liverpool.toml` carries the same narrow
+# `wcml-runcorn-liverpool` segment. Hartford stays on the exclusive
+# `wcml-liverpool-branch`, which TfW's trains never use.
 [[stations]]
 crs = "RUN"
 role = "minor"
-segment = "wcml-liverpool-branch"
+segment = "wcml-runcorn-liverpool"
 
 [[stations]]
 crs = "LPY"
 role = "major"
-segment = "wcml-liverpool-branch"
+segment = "wcml-runcorn-liverpool"
 
 [[stations]]
 crs = "LIV"
 role = "terminus"
-segment = "wcml-liverpool-branch"
+segment = "wcml-runcorn-liverpool"

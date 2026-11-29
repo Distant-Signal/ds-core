@@ -4962,11 +4962,34 @@ mod tests {
 
     #[test]
     fn wcml_liverpool_exclusive_segment_incident_does_not_propagate() {
-        // Runcorn is on the exclusive `wcml-liverpool-branch` segment,
+        // Hartford is on the exclusive `wcml-liverpool-branch` segment,
         // starting immediately after the Crewe junction (per the
         // shared-trunk rule of thumb) -- not shared with any other line's
         // segment tag, even though `wcml-manchester.toml` also diverges at
         // Crewe (onto a different physical branch, via Wilmslow).
+        // Runcorn to Lime Street is the narrow `wcml-runcorn-liverpool`
+        // segment, shared with TfW's Chester - Liverpool line, so Hartford
+        // is the stretch that stays Avanti's alone.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        let inc = incident(
+            "VT-6",
+            "Overhead line damage at Hartford",
+            "Overhead line damage causing delays to services at Hartford.",
+            &["VT"],
+            &["HTF"],
+        );
+        let matches = lines_affected_by(&inc, &lines, &registry);
+        let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
+        assert_eq!(matched_ids, HashSet::from(["wcml-liverpool".to_string()]));
+        assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
+    }
+
+    #[test]
+    fn runcorn_incident_reaches_the_avanti_and_tfw_liverpool_lines_as_shared() {
+        // The Halton Curve joins the Liverpool branch just south of
+        // Runcorn, so Runcorn to Lime Street is track Avanti's
+        // `wcml-liverpool` and TfW's `tfw-chester-liverpool` share.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -4978,8 +5001,48 @@ mod tests {
         );
         let matches = lines_affected_by(&inc, &lines, &registry);
         let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
-        assert_eq!(matched_ids, HashSet::from(["wcml-liverpool".to_string()]));
-        assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
+        assert_eq!(
+            matched_ids,
+            HashSet::from([
+                "wcml-liverpool".to_string(),
+                "tfw-chester-liverpool".to_string()
+            ])
+        );
+        for m in &matches {
+            assert_eq!(m.scope, MatchScope::SharedSegment, "{}", m.line.id);
+        }
+    }
+
+    #[test]
+    fn frodsham_incident_reaches_both_tfw_chester_lines_but_rhyl_reaches_neither() {
+        // Chester - Frodsham is the narrow `tfw-chester-frodsham` segment
+        // both TfW Chester lines run over; the rest of each line is
+        // exclusive to it. Neither reuses `tfw-north-wales-coast`, so an
+        // incident on the coast line does not reach them.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        let ids = |crs: &str| -> HashSet<String> {
+            let inc = incident("AW-9", "Signal failure", "Signal failure.", &["AW"], &[crs]);
+            lines_affected_by(&inc, &lines, &registry)
+                .iter()
+                .map(|m| m.line.id.clone())
+                .collect()
+        };
+        let both = HashSet::from([
+            "tfw-chester-liverpool".to_string(),
+            "tfw-chester-manchester".to_string(),
+        ]);
+        assert!(ids("FRD").is_superset(&both));
+        assert!(ids("HSB").is_superset(&both));
+        let wbq = ids("ERL");
+        assert!(wbq.contains("tfw-chester-manchester"));
+        assert!(!wbq.contains("tfw-chester-liverpool"));
+        let lpy = ids("LPY");
+        assert!(lpy.contains("tfw-chester-liverpool"));
+        assert!(!lpy.contains("tfw-chester-manchester"));
+        let rhyl = ids("RHL");
+        assert!(rhyl.contains("tfw-north-wales-coast"));
+        assert!(rhyl.is_disjoint(&both));
     }
 
     #[test]
@@ -7032,7 +7095,11 @@ mod tests {
         // file's own comment). `northern-mid-cheshire.toml` (North West
         // England line-coverage audit, 2026-09-21) adds a fifth line here:
         // its own approach to Chester via Northwich, again station overlap
-        // only, no shared track.
+        // only, no shared track. `tfw-chester-liverpool.toml` and
+        // `tfw-chester-manchester.toml` (TfW's Chester - Liverpool and
+        // Chester - Manchester services) are two more, sharing Chester's
+        // own narrow `tfw-chester-frodsham` segment (Chester to Frodsham)
+        // with each other, so they are a SharedSegment pair too.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -7052,15 +7119,20 @@ mod tests {
                 "wcml-north-wales".to_string(),
                 "merseyrail-wirral".to_string(),
                 "northern-mid-cheshire".to_string(),
+                "tfw-chester-liverpool".to_string(),
+                "tfw-chester-manchester".to_string(),
             ])
         );
         for m in &matches {
-            let expected =
-                if m.line.id == "tfw-north-wales-coast" || m.line.id == "wcml-north-wales" {
-                    MatchScope::SharedSegment
-                } else {
-                    MatchScope::ExclusiveSegment
-                };
+            let expected = if m.line.id == "tfw-north-wales-coast"
+                || m.line.id == "wcml-north-wales"
+                || m.line.id == "tfw-chester-liverpool"
+                || m.line.id == "tfw-chester-manchester"
+            {
+                MatchScope::SharedSegment
+            } else {
+                MatchScope::ExclusiveSegment
+            };
             assert_eq!(m.scope, expected, "{} should be {:?}", m.line.id, expected);
         }
     }

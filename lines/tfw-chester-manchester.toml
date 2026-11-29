@@ -1,0 +1,103 @@
+id = "tfw-chester-manchester"
+name = "Chester - Manchester via Warrington Bank Quay"
+mode = "national-rail"
+category = "regional"
+operators = ["AW"]
+
+# Transport for Wales' hourly Manchester Airport / Manchester Piccadilly -
+# Chester service over the Chester - Warrington line and the Newton-le-Willows
+# route into Manchester, most trains continuing from Chester to Llandudno or
+# Holyhead (Sundays and late evenings often end at Chester). Sources:
+#   - Wikipedia, "Chester-Manchester line": hourly TfW service between
+#     Manchester Piccadilly and Chester, via the Chester - Warrington line.
+#   - Wikipedia's Runcorn East, Frodsham, Helsby, Earlestown and
+#     Newton-le-Willows station articles list the hourly TfW Manchester
+#     Airport / Piccadilly - Chester service as calling at each; East
+#     Didsbury's lists TfW's hourly Llandudno - Manchester Airport.
+#   - The timetable, Wednesday 2 Dec 2026: AW's Manchester trains call
+#     `CTR HSB FRD RUE WBQ ERL NLW MCO MAN EDY MIA` (10 and 9 trains in the two
+#     directions); the calls west of Chester are
+#     `tfw-north-wales-coast`'s. No other station is called at on that
+#     pattern, so none is listed (Patricroft, Eccles, Mauldeth Road, Burnage,
+#     Gatley and Heald Green are not stops).
+#
+# Segments. Chester, Helsby and Frodsham share the narrow
+# `tfw-chester-frodsham` segment with `tfw-chester-liverpool.toml`, the
+# track both lines run before the Halton Curve leaves at Frodsham Junction;
+# Frodsham is the junction and the exclusive part starts at Runcorn East.
+# Runcorn East to Newton-le-Willows (the Chester - Warrington line and the
+# Warrington - Earlestown - Newton-le-Willows track) is `tfw-chester-
+# manchester`, exclusive to this line. Warrington Bank Quay is also a West
+# Coast Main Line station; the Chester line joins the main line just south of
+# it, but `wcml-northwest` is the whole main line from Crewe to Preston, so it
+# is not reused and Bank Quay keeps this line's own segment. Newton-le-Willows
+# and the Airport are also on other lines' exclusive segments (`northern`,
+# `tpe-north`; the TPE lines), so they join those baselined
+# `exclusive-on-several-lines` entries.
+# Manchester Oxford Road and Piccadilly are on the Castlefield corridor
+# segment `northern-castlefield`, which `northern-liverpool-warrington-
+# manchester.toml` and `northern-blackpool.toml` already share. Piccadilly
+# stays on that shared segment because the Styal line leaves after it, at
+# Slade Lane Junction; East Didsbury and the Airport are exclusive here.
+sample_stations = ["RUE", "ERL"]
+# LDBWS destinations: the Airport and Piccadilly from the Chester end, and
+# Holyhead from Manchester (Llandudno trains are shared with the Liverpool
+# line, so are left out).
+destination_crs_filter = ["MIA", "MAN", "HHD"]
+match_keywords = ["Chester to Manchester", "Manchester to Chester"]
+excluded_keywords = ["Merseyrail"]
+
+[[stations]]
+crs = "CTR"
+role = "terminus"
+segment = "tfw-chester-frodsham"
+
+[[stations]]
+crs = "HSB"
+role = "minor"
+segment = "tfw-chester-frodsham"
+
+[[stations]]
+crs = "FRD"
+role = "junction"
+segment = "tfw-chester-frodsham"
+
+[[stations]]
+crs = "RUE"
+role = "minor"
+segment = "tfw-chester-manchester"
+
+[[stations]]
+crs = "WBQ"
+role = "major"
+segment = "tfw-chester-manchester"
+
+[[stations]]
+crs = "ERL"
+role = "minor"
+segment = "tfw-chester-manchester"
+
+[[stations]]
+crs = "NLW"
+role = "minor"
+segment = "tfw-chester-manchester"
+
+[[stations]]
+crs = "MCO"
+role = "minor"
+segment = "northern-castlefield"
+
+[[stations]]
+crs = "MAN"
+role = "major"
+segment = "northern-castlefield"
+
+[[stations]]
+crs = "EDY"
+role = "minor"
+segment = "tfw-chester-manchester-airport"
+
+[[stations]]
+crs = "MIA"
+role = "terminus"
+segment = "tfw-chester-manchester-airport"

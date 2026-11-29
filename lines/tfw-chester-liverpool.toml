@@ -1,0 +1,70 @@
+id = "tfw-chester-liverpool"
+name = "Chester - Liverpool via Runcorn"
+mode = "national-rail"
+category = "regional"
+operators = ["AW"]
+
+# Transport for Wales' hourly Chester - Liverpool Lime Street service over the
+# Halton Curve, which most trains extend west from Chester to Llandudno.
+# Station list and sources:
+#   - Wikipedia, "Halton Curve": TfW (Class 197) has run it hourly since May
+#     2019, "calls at all stations between Chester and Liverpool South
+#     Parkway, then runs express to Lime Street".
+#   - Wikipedia's Helsby, Frodsham, Runcorn and Liverpool South Parkway
+#     station articles each list TfW's Liverpool Lime Street - Chester
+#     service among their calls.
+#   - The timetable, Wednesday 2 Dec 2026: AW's Liverpool trains call
+#     `CTR HSB FRD RUN ALE LIV`, 13 each way (the same trains' calls west of
+#     Chester are `tfw-north-wales-coast`'s).
+#
+# Segments. Chester, Helsby and Frodsham are the track the Manchester service
+# (`tfw-chester-manchester.toml`) shares to Frodsham Junction, just north of
+# Frodsham: that stretch is the narrow `tfw-chester-frodsham` segment, with
+# Frodsham the junction on it. Chester also carries the other TfW routes'
+# own segments, but only this stretch is shared by these two lines, so
+# `tfw-north-wales-coast` (the whole route to Holyhead) is deliberately not
+# reused. The Halton Curve has no station. The exclusive part of the line
+# starts at the next station, Runcorn, which is where the curve joins the
+# Liverpool branch of the West Coast Main Line; Runcorn to Lime Street is
+# shared with Avanti on the narrow `wcml-runcorn-liverpool` segment.
+sample_stations = ["FRD", "RUN", "LPY"]
+# LDBWS destinations: Lime Street from the Chester end, and Llandudno from
+# Lime Street (a few trains end at Wrexham General or Chester).
+destination_crs_filter = ["LIV", "LLD"]
+match_keywords = ["Halton Curve", "Chester to Liverpool", "Liverpool to Chester"]
+excluded_keywords = ["Merseyrail"]
+
+# Liverpool South Parkway's high-level platforms have their own CRS (ALE);
+# AW's calls are all at ALE, never LPY.
+[crs_aliases]
+ALE = "LPY"
+
+[[stations]]
+crs = "CTR"
+role = "terminus"
+segment = "tfw-chester-frodsham"
+
+[[stations]]
+crs = "HSB"
+role = "minor"
+segment = "tfw-chester-frodsham"
+
+[[stations]]
+crs = "FRD"
+role = "junction"
+segment = "tfw-chester-frodsham"
+
+[[stations]]
+crs = "RUN"
+role = "minor"
+segment = "wcml-runcorn-liverpool"
+
+[[stations]]
+crs = "LPY"
+role = "major"
+segment = "wcml-runcorn-liverpool"
+
+[[stations]]
+crs = "LIV"
+role = "terminus"
+segment = "wcml-runcorn-liverpool"
