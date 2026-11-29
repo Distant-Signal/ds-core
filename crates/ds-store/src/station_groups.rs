@@ -3,8 +3,8 @@
 //! St Pancras International (`STP`) over `SPL` (Thameslink, TIPLOC
 //! `STPXBOX`) and `SPX` (the international platforms, TIPLOC `STPANCI`).
 //!
-//! The `station_crs_groups` table (migrations 20261129100000 and
-//! 20261129120000) holds a row for every member of a group including the
+//! The `station_crs_groups` table (migrations 20261129100000,
+//! 20261129120000 and 20261129140000) holds a row for every member of a group including the
 //! group's own CRS, whose row has role `public`. The source of truth is
 //! `reference-data/station-crs-groups.csv`, which the seed migrations
 //! together equal (a test in this module checks it).
@@ -230,8 +230,8 @@ mod tests {
         assert_eq!(
             g.groups().collect::<Vec<_>>(),
             [
-                "EBD", "GLC", "GLQ", "HHY", "LPY", "LST", "PAD", "RDG", "SFA", "STP", "TAM", "WIJ",
-                "ZFD", "ZLW"
+                "EBD", "GLC", "GLQ", "HHY", "LIV", "LPY", "LST", "LVC", "MRF", "PAD", "RDG", "SFA",
+                "STP", "TAM", "WIJ", "ZFD", "ZLW"
             ]
         );
     }
@@ -245,11 +245,17 @@ mod tests {
         let mut wij = g.expand("WIJ");
         wij.sort();
         assert_eq!(wij, ["WIJ", "WJH", "WJL"]);
-        // Liverpool Lime Street's low level codes are deliberately not
-        // grouped (the Wirral line's LVL and XLV, XLV being Central).
-        assert_eq!(g.expand("LIV"), ["LIV"]);
-        assert!(!g.same_station("LIV", "LVL"));
+        // The Wirral loop's Liverpool platforms belong to two stations:
+        // LVL is Lime Street low level, XLV is Central's loop platform.
+        assert_eq!(g.expand("LIV"), ["LIV", "LVL"]);
+        assert_eq!(g.expand("LVC"), ["LVC", "XLV"]);
+        assert_eq!(g.expand("MRF"), ["MRF", "XMR"]);
+        assert_eq!(g.expand("LVL"), ["LVL"]);
+        assert!(g.same_station("LIV", "LVL"));
+        assert!(g.same_station("XLV", "LVC"));
         assert!(!g.same_station("LIV", "XLV"));
+        assert!(!g.same_station("LVL", "XLV"));
+        assert!(!g.same_station("LIV", "LVC"));
     }
 
     #[test]
@@ -292,9 +298,10 @@ mod tests {
     }
 
     /// Every seed migration, in order: the CSV is their union.
-    const SEED_MIGRATIONS: [&str; 2] = [
+    const SEED_MIGRATIONS: [&str; 3] = [
         include_str!("../migrations/20261129100000_station_crs_groups.sql"),
         include_str!("../migrations/20261129120000_station_crs_groups_platform_sets.sql"),
+        include_str!("../migrations/20261129140000_station_crs_groups_liverpool.sql"),
     ];
 
     /// The migrations' seeds and the CSV are the same rows.
