@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.19.0 (2026-11-29)
+
+A minor: three expand-only migrations (DS-638) and a breaking Rust API change on 0.x, because `common::TrustBacklogEventMessage` gained a pub field (`loc_stanox`), so a struct literal of it no longer compiles. ds-ingest's `trust-backlog-consumer` builds those literals (`labels.rs`, `sink.rs`) and needs `loc_stanox` when it bumps. A new reference table is classified with read grants; no Redis ACL change.
+
+- Add the station_crs_groups reference table and its loader (#140): a public CRS and the member CRS codes it stands for, seeded with STP, SFA and EBD, read through `ds_store::station_groups` and checked by the line catalogue validator.
+- Group the platform-set sub-codes under their station's CRS (#141): 11 more groups.
+- Store the raw STANOX on trust_event_backlog rows (#142): a nullable `loc_stanox` column, `TrustBacklogEventMessage.loc_stanox` (optional on the wire both ways) and a replay that carries it onto `train_movement_events.loc_stanox`.
+
+**Consumers**: ds-ingest must add `loc_stanox` to its `TrustBacklogEventMessage` struct literals when it bumps to this release; the `trust-backlog-consumer` may write `loc_stanox` only after the `ds-migrate` image v0.19.0 has run (pin the migrate image first, then the consumer). Older consumers and the api are unaffected: the field is optional on the wire and the column is nullable and ignored by old code. The api reads `station_crs_groups` only after a later ds-api change.
+
+**Migrations** (3, all expand-only, so no contract header): `20261129100000_station_crs_groups.sql`, `20261129120000_station_crs_groups_platform_sets.sql`, `20261129130000_trust_event_backlog_loc_stanox.sql`. The first two create and seed the reference table; the third adds the nullable `trust_event_backlog.loc_stanox` (catalog-only `ADD COLUMN`, lock wait bounded by `SET LOCAL lock_timeout`).
+
+**Grants**: `db-grants.yaml` and `postgres-grants.sql` change (the roles Job applies them): the new reference table `station_crs_groups` is classified with read-only grants for `api`, `writer` and `notifier`. No existing grant changes; `trust_event_backlog` already has table-level grants. The Redis ACL is unchanged.
+
 ## v0.18.7 (2026-11-29)
 
 A patch: one contract migration (DS-638) and a batch of line catalogue changes; no grants or ACL change, no breaking Rust API.
