@@ -1,0 +1,8 @@
+group_crs,member_crs,role
+STP,STP,public
+STP,SPL,member
+STP,SPX,member
+SFA,SFA,public
+SFA,SDI,member
+EBD,EBD,public
+EBD,EBF,member

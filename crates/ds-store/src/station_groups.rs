@@ -1,0 +1,343 @@
+//! Station CRS groups (DS-638): one public CRS standing for several
+//! physical stations that each have their own CRS and TIPLOCs, such as
+//! St Pancras International (`STP`) over `SPL` (Thameslink, TIPLOC
+//! `STPXBOX`) and `SPX` (the international platforms, TIPLOC `STPANCI`).
+//!
+//! The `station_crs_groups` table (migration 20261129100000) holds a row for
+//! every member of a group including the group's own CRS, whose row has role
+//! `public`. The source of truth is
+//! `reference-data/station-crs-groups.csv`, which the migration's seed
+//! equals (a test in this module checks it).
+//!
+//! # Semantics
+//!
+//! - **Expansion is one way.** [`StationGroups::expand`] of a group's public
+//!   CRS (`STP`) returns every member, the public CRS first, so the caller
+//!   can look up every member's TIPLOCs. A member CRS (`SPL`, `SPX`) and any
+//!   CRS in no group expand to themselves only: a search or board for
+//!   `SPL` stays narrow.
+//! - [`StationGroups::same_station`] is symmetric: two CRS codes are one
+//!   station when they are equal or share a group. Use it to decide whether
+//!   a stop belongs to a requested station, not to widen a lookup.
+//! - Every input is trimmed and upper-cased first ([`normalize_code`]).
+//!
+//! The table is tiny and static: load it once at startup
+//! ([`StationGroups::load`]) and share the value. The same SQL without the
+//! loader is `SELECT member_crs FROM station_crs_groups WHERE group_crs = $1`.
+//!
+//! Reads `station_crs_groups` (db-grants.yaml: `api`, `notifier`, and
+//! `writer` through `read_shared`).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use anyhow::{Result, bail};
+use sqlx::PgPool;
+
+use crate::freshness::normalize_code;
+use crate::validate::is_crs_code;
+
+/// The CSV every deployment's table equals: `group_crs,member_crs,role`.
+pub const STATION_CRS_GROUPS_CSV: &str = include_str!("../reference-data/station-crs-groups.csv");
+
+/// The `role` of a group's own CRS row.
+pub const ROLE_PUBLIC: &str = "public";
+/// The `role` of every other member row.
+pub const ROLE_MEMBER: &str = "member";
+
+/// The loaded groups. See the module docs for the semantics.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StationGroups {
+    /// Group CRS -> its members, the public CRS first, the rest sorted.
+    members: BTreeMap<String, Vec<String>>,
+    /// Every CRS in a group (the public one included) -> its group CRS.
+    group_of: HashMap<String, String>,
+}
+
+impl StationGroups {
+    /// Build from `(group_crs, member_crs, role)` rows, validating the shape
+    /// the table's constraints and the validator enforce: three-letter
+    /// upper-case CRS codes, a role of `public` or `member`, `public` exactly
+    /// where member equals group, one public row per group, and a CRS in at
+    /// most one group (which also keeps a public CRS out of other groups).
+    pub fn from_rows<I, A, B, C>(rows: I) -> Result<Self>
+    where
+        I: IntoIterator<Item = (A, B, C)>,
+        A: AsRef<str>,
+        B: AsRef<str>,
+        C: AsRef<str>,
+    {
+        let mut public: HashSet<String> = HashSet::new();
+        let mut group_of: HashMap<String, String> = HashMap::new();
+        let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (group, member, role) in rows {
+            let (group, member, role) = (group.as_ref(), member.as_ref(), role.as_ref());
+            if ![group, member]
+                .iter()
+                .all(|c| is_crs_code(c) && c.bytes().all(|b| b.is_ascii_uppercase()))
+            {
+                bail!("station_crs_groups: {group:?}/{member:?} is not a CRS code");
+            }
+            let is_public = match role {
+                ROLE_PUBLIC => true,
+                ROLE_MEMBER => false,
+                other => bail!("station_crs_groups: {group}/{member}: unknown role {other:?}"),
+            };
+            if is_public != (group == member) {
+                bail!(
+                    "station_crs_groups: {group}/{member}: role {role} but the public row is \
+                     the one where the member is the group's own CRS"
+                );
+            }
+            if let Some(previous) = group_of.insert(member.to_owned(), group.to_owned()) {
+                bail!("station_crs_groups: {member} is in {previous} and {group}");
+            }
+            if is_public {
+                public.insert(group.to_owned());
+            }
+            members
+                .entry(group.to_owned())
+                .or_default()
+                .push(member.to_owned());
+        }
+        for (group, list) in &mut members {
+            if !public.contains(group) {
+                bail!("station_crs_groups: group {group} has no public row");
+            }
+            // Public CRS first, the others in a stable order.
+            list.sort_by(|a, b| (a != group, a).cmp(&(b != group, b)));
+        }
+        Ok(Self { members, group_of })
+    }
+
+    /// The groups in `reference-data/station-crs-groups.csv`, without a
+    /// database (tests; a service that cannot reach the table).
+    pub fn from_csv(csv: &str) -> Result<Self> {
+        let mut lines = csv.lines().map(str::trim).filter(|l| !l.is_empty());
+        if lines.next() != Some("group_crs,member_crs,role") {
+            bail!("station-crs-groups.csv: the header must be group_crs,member_crs,role");
+        }
+        let mut rows = Vec::new();
+        for line in lines {
+            let cols: Vec<&str> = line.split(',').map(str::trim).collect();
+            let [group, member, role] = cols.as_slice() else {
+                bail!("station-crs-groups.csv: expected 3 columns in {line:?}");
+            };
+            rows.push((*group, *member, *role));
+        }
+        Self::from_rows(rows)
+    }
+
+    /// Read every group from `station_crs_groups`.
+    pub async fn load(pool: &PgPool) -> Result<Self> {
+        let rows: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT group_crs, member_crs, role FROM station_crs_groups")
+                .fetch_all(pool)
+                .await?;
+        Self::from_rows(rows)
+    }
+
+    /// The CRS codes a lookup for `crs` covers: all of the group's members
+    /// (public CRS first) when `crs` is a group's public CRS, otherwise just
+    /// `crs` itself, normalised. Empty for blank input.
+    pub fn expand(&self, crs: &str) -> Vec<String> {
+        let crs = normalize_code(crs);
+        if crs.is_empty() {
+            return Vec::new();
+        }
+        match self.members.get(&crs) {
+            Some(all) => all.clone(),
+            None => vec![crs],
+        }
+    }
+
+    /// The public CRS of the group `crs` belongs to (itself, for a public
+    /// CRS), or `None` for a CRS in no group.
+    pub fn group_of(&self, crs: &str) -> Option<&str> {
+        self.group_of.get(&normalize_code(crs)).map(String::as_str)
+    }
+
+    /// Whether `crs` is a group's public CRS.
+    pub fn is_group(&self, crs: &str) -> bool {
+        self.members.contains_key(&normalize_code(crs))
+    }
+
+    /// Whether `a` and `b` are the same station: equal, or in one group.
+    /// Symmetric, unlike [`Self::expand`].
+    pub fn same_station(&self, a: &str, b: &str) -> bool {
+        let (a, b) = (normalize_code(a), normalize_code(b));
+        if a.is_empty() || b.is_empty() {
+            return false;
+        }
+        a == b
+            || matches!(
+                (self.group_of.get(&a), self.group_of.get(&b)),
+                (Some(x), Some(y)) if x == y
+            )
+    }
+
+    /// Every group's public CRS, sorted.
+    pub fn groups(&self) -> impl Iterator<Item = &str> {
+        self.members.keys().map(String::as_str)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seeded() -> StationGroups {
+        StationGroups::from_csv(STATION_CRS_GROUPS_CSV).unwrap()
+    }
+
+    #[test]
+    fn a_group_crs_expands_to_every_member_public_first() {
+        let g = seeded();
+        assert_eq!(g.expand("STP"), ["STP", "SPL", "SPX"]);
+        assert_eq!(g.expand(" stp "), ["STP", "SPL", "SPX"]);
+        assert_eq!(g.expand("SFA"), ["SFA", "SDI"]);
+        assert_eq!(g.expand("EBD"), ["EBD", "EBF"]);
+    }
+
+    #[test]
+    fn a_member_or_unknown_crs_stays_narrow() {
+        let g = seeded();
+        assert_eq!(g.expand("SPL"), ["SPL"]);
+        assert_eq!(g.expand("spx"), ["SPX"]);
+        assert_eq!(g.expand("KGX"), ["KGX"]);
+        assert_eq!(g.expand("  "), Vec::<String>::new());
+    }
+
+    #[test]
+    fn same_station_is_symmetric_and_group_wide() {
+        let g = seeded();
+        assert!(g.same_station("STP", "spl"));
+        assert!(g.same_station("SPL", "STP"));
+        assert!(g.same_station("SPL", "SPX"));
+        assert!(g.same_station("KGX", "kgx"));
+        assert!(!g.same_station("SPL", "SDI"));
+        assert!(!g.same_station("KGX", "STP"));
+        assert!(!g.same_station("", ""));
+    }
+
+    #[test]
+    fn group_lookups() {
+        let g = seeded();
+        assert_eq!(g.group_of("SPX"), Some("STP"));
+        assert_eq!(g.group_of("STP"), Some("STP"));
+        assert_eq!(g.group_of("KGX"), None);
+        assert!(g.is_group("stp"));
+        assert!(!g.is_group("SPL"));
+        assert_eq!(g.groups().collect::<Vec<_>>(), ["EBD", "SFA", "STP"]);
+    }
+
+    #[test]
+    fn the_shape_is_enforced() {
+        let bad = |rows: &[(&str, &str, &str)]| StationGroups::from_rows(rows.iter().copied());
+        assert!(bad(&[("STP", "STP", "public"), ("STP", "SPL", "member")]).is_ok());
+        // Lowercase, long, unknown role.
+        assert!(bad(&[("stp", "stp", "public")]).is_err());
+        assert!(bad(&[("STPX", "STPX", "public")]).is_err());
+        assert!(bad(&[("STP", "STP", "other")]).is_err());
+        // Role against the self row.
+        assert!(bad(&[("STP", "STP", "member")]).is_err());
+        assert!(bad(&[("STP", "SPL", "public")]).is_err());
+        // No public row.
+        assert!(bad(&[("STP", "SPL", "member")]).is_err());
+        // A member in two groups, and a public CRS inside another group.
+        assert!(
+            bad(&[
+                ("STP", "STP", "public"),
+                ("STP", "SPL", "member"),
+                ("SFA", "SFA", "public"),
+                ("SFA", "SPL", "member"),
+            ])
+            .is_err()
+        );
+        assert!(
+            bad(&[
+                ("STP", "STP", "public"),
+                ("SFA", "SFA", "public"),
+                ("SFA", "STP", "member"),
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn the_csv_header_and_columns_are_checked() {
+        assert!(StationGroups::from_csv("a,b,c\nSTP,STP,public\n").is_err());
+        assert!(StationGroups::from_csv("group_crs,member_crs,role\nSTP,STP\n").is_err());
+    }
+
+    /// The migration's seed and the CSV are the same rows.
+    #[test]
+    fn the_migration_seed_equals_the_csv() {
+        let sql = include_str!("../migrations/20261129100000_station_crs_groups.sql");
+        let mut seed: Vec<String> = sql
+            .lines()
+            .filter_map(|l| {
+                let l = l.trim().trim_end_matches([',', ';']);
+                let l = l.strip_prefix('(')?.strip_suffix(')')?;
+                l.starts_with('\'').then(|| l.replace(['\'', ' '], ""))
+            })
+            .collect();
+        let mut csv: Vec<String> = STATION_CRS_GROUPS_CSV
+            .lines()
+            .skip(1)
+            .map(|l| l.trim().to_owned())
+            .filter(|l| !l.is_empty())
+            .collect();
+        seed.sort();
+        csv.sort();
+        assert_ne!(csv.len(), 0);
+        assert_eq!(seed, csv);
+    }
+}
+
+#[cfg(test)]
+mod db_tests {
+    use sqlx::PgPool;
+
+    use super::*;
+
+    #[sqlx::test(migrations = "./migrations")]
+    #[ignore = "needs DATABASE_URL (a role that can create databases)"]
+    async fn the_table_loads_and_equals_the_csv(pool: PgPool) {
+        let loaded = StationGroups::load(&pool).await.unwrap();
+        assert_eq!(
+            loaded,
+            StationGroups::from_csv(STATION_CRS_GROUPS_CSV).unwrap()
+        );
+        assert_eq!(loaded.expand("STP"), ["STP", "SPL", "SPX"]);
+        assert_eq!(loaded.expand("SPL"), ["SPL"]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    #[ignore = "needs DATABASE_URL (a role that can create databases)"]
+    async fn the_constraints_hold(pool: PgPool) {
+        let insert = |g: &'static str, m: &'static str, r: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query("INSERT INTO station_crs_groups VALUES ($1, $2, $3)")
+                    .bind(g)
+                    .bind(m)
+                    .bind(r)
+                    .execute(&pool)
+                    .await
+            }
+        };
+        // A member of two groups, a public CRS as another group's member,
+        // a second public row, a bad role, a bad CRS, a role that
+        // disagrees with the row.
+        assert!(insert("SFA", "SPL", "member").await.is_err());
+        assert!(insert("SFA", "STP", "member").await.is_err());
+        assert!(insert("STP", "STP", "public").await.is_err());
+        assert!(insert("KGX", "KGX", "other").await.is_err());
+        assert!(insert("kgx", "kgx", "public").await.is_err());
+        assert!(insert("KGX", "KGE", "public").await.is_err());
+        assert!(insert("KGX", "KGX", "member").await.is_err());
+        // A well-formed new group is accepted.
+        assert!(insert("KGX", "KGX", "public").await.is_ok());
+        assert!(insert("KGX", "KGE", "member").await.is_ok());
+    }
+}

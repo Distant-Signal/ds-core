@@ -18,7 +18,7 @@ to the crate that reads it (repo split spec §3.1, §9 phase 3 item 6):
 | Directory | Files | Read by |
 |---|---|---|
 | `crates/common/reference-data/` | `tiploc-parent-stations.csv`, `supplementary-fixed-links.csv` | `common` (compiled in) |
-| `crates/ds-store/reference-data/` | `delay-attribution-reasons.tsv` | `ds-store` (compiled in) |
+| `crates/ds-store/reference-data/` | `delay-attribution-reasons.tsv`, `station-crs-groups.csv` | `ds-store` (compiled in) |
 | `crates/api/reference-data/` | `station-groups.csv`, `operator-groups.csv`, `operator-names.csv`, `fixed-link-operators.csv` | `api` (compiled in) |
 | `crates/trust-consumer/reference-data/` | `stanox-crs.csv`, `stanox-crs.md` | `trust-consumer`, `trust-backlog-consumer` (copied into their images) |
 | `crates/poller-transit-schedule/reference-data/` | `metrolink-rail-links.csv`, `net-rail-links.csv` | `poller-transit-schedule` (compiled in) |

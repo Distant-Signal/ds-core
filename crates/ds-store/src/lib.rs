@@ -71,6 +71,7 @@ pub mod reference;
 pub mod samples;
 pub mod schedule;
 pub mod schema;
+pub mod station_groups;
 pub mod sweeps;
 pub mod tfl_line_routes;
 pub mod tfl_stops;
