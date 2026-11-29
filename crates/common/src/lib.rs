@@ -642,6 +642,31 @@ pub struct StationDeparture {
     /// on every row stored before the poller kept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub calling_points: Vec<BoardCallingPoint>,
+    /// How this board row travels, when it is not a train: LDBWS returns
+    /// `busServices` and `ferryServices` beside `trainServices` on the same
+    /// board. `None` means a train (every row stored before the poller
+    /// carried bus and ferry rows, and every ordinary train service), so
+    /// `mode` is omitted from storage for trains. Consumers that match a row
+    /// to a CIF train (by `rsid` and time) must skip rows whose mode is
+    /// `Some`. An unrecognised mode string reads as [`ServiceMode::Other`]
+    /// rather than failing the whole sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ServiceMode>,
+}
+
+/// The non-train modes an LDBWS board carries, as stored in
+/// [`StationDeparture::mode`]. The wire form is the lower-case word
+/// (`"bus"`, `"ferry"`). A string this version does not know deserializes
+/// to [`ServiceMode::Other`] (`#[serde(other)]`), so a producer can add a
+/// mode without making every older reader reject the whole board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServiceMode {
+    Bus,
+    Ferry,
+    /// A mode newer than this reader.
+    #[serde(other)]
+    Other,
 }
 
 /// One subsequent calling point of a [`StationDeparture`], compacted from
@@ -731,6 +756,63 @@ mod station_departure_board_fields_tests {
         let stored = serde_json::to_value(&d).unwrap();
         assert!(stored.get("rsid").is_none());
         assert!(stored.get("calling_points").is_none());
+    }
+
+    fn minimal_departure() -> serde_json::Value {
+        serde_json::json!({
+            "service_id": "x", "operator": "SW", "destination_crs": "WAT",
+            "scheduled": "10:00", "estimated": "On time", "is_cancelled": false,
+            "delay_minutes": 0,
+        })
+    }
+
+    #[test]
+    fn a_row_without_mode_is_a_train_and_stores_no_mode() {
+        let d: StationDeparture = serde_json::from_value(minimal_departure()).unwrap();
+        assert_eq!(d.mode, None);
+        assert!(serde_json::to_value(&d).unwrap().get("mode").is_none());
+        let mut null_mode = minimal_departure();
+        null_mode["mode"] = serde_json::Value::Null;
+        let d: StationDeparture = serde_json::from_value(null_mode).unwrap();
+        assert_eq!(d.mode, None);
+    }
+
+    #[test]
+    fn bus_and_ferry_modes_round_trip_as_lower_case_words() {
+        for (word, mode) in [("bus", ServiceMode::Bus), ("ferry", ServiceMode::Ferry)] {
+            let mut v = minimal_departure();
+            v["mode"] = serde_json::json!(word);
+            let d: StationDeparture = serde_json::from_value(v).unwrap();
+            assert_eq!(d.mode, Some(mode));
+            assert_eq!(serde_json::to_value(&d).unwrap()["mode"], word);
+        }
+    }
+
+    #[test]
+    fn an_unknown_mode_does_not_fail_the_whole_sample() {
+        let mut v = minimal_departure();
+        v["mode"] = serde_json::json!("hovercraft");
+        let sample: StationSample = serde_json::from_value(serde_json::json!({
+            "crs": "WAT",
+            "polled_at": "2026-11-29T10:00:00Z",
+            "departures": [minimal_departure(), v],
+        }))
+        .unwrap();
+        assert_eq!(sample.departures[0].mode, None);
+        assert_eq!(sample.departures[1].mode, Some(ServiceMode::Other));
+    }
+
+    #[test]
+    fn a_reader_without_mode_ignores_it() {
+        // The shape an older reader sees: the struct has no `mode` and no
+        // `deny_unknown_fields`, so a new row still parses (as a train).
+        #[derive(Deserialize)]
+        struct Old {
+            service_id: String,
+        }
+        let mut v = minimal_departure();
+        v["mode"] = serde_json::json!("bus");
+        assert_eq!(serde_json::from_value::<Old>(v).unwrap().service_id, "x");
     }
 
     #[test]
@@ -888,6 +970,7 @@ mod darwin_departure_matching_tests {
             planned_platform: None,
             rsid: None,
             calling_points: Vec::new(),
+            mode: None,
         }
     }
 
@@ -2857,6 +2940,7 @@ mod compute_sample_stats_tests {
             planned_platform: None,
             rsid: None,
             calling_points: Vec::new(),
+            mode: None,
         }
     }
 
