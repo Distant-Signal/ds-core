@@ -71,6 +71,7 @@ SQLX_TEST_SKIPS = (
     "migrate::tests::sqlx_tests",
     "auth::sliding_session_tests",
     "reads::db_tests",
+    "station_groups::db_tests",
     "recurrence::db_tests",
     "users::sliding_session_db_tests",
 )

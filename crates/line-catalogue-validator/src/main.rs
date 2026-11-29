@@ -74,6 +74,7 @@ mod rdm_toc;
 mod reference;
 mod regenerate;
 mod segment_sharing;
+mod station_groups;
 
 use std::path::PathBuf;
 
@@ -94,6 +95,14 @@ struct Args {
     /// operator-code source when the RDM TOC feed isn't configured.
     #[arg(long, default_value = "reference-data")]
     reference_dir: PathBuf,
+
+    /// The station CRS groups seed (`station_crs_groups`, DS-638); its CRS
+    /// codes are checked against `<reference-dir>/crs-tiploc.csv`.
+    #[arg(
+        long,
+        default_value = "crates/ds-store/reference-data/station-crs-groups.csv"
+    )]
+    station_groups_csv: PathBuf,
 
     /// Run the thorough, live tier instead of the fast vendored-CSV tier
     /// -- see this binary's module doc.
@@ -275,6 +284,10 @@ async fn main() -> anyhow::Result<()> {
         &lines,
         &reference,
     ));
+    findings.extend(station_groups::validate(
+        &args.station_groups_csv,
+        &reference,
+    )?);
     let (errors, warnings): (Vec<_>, Vec<_>) =
         findings.iter().partition(|f| f.severity == Severity::Error);
 

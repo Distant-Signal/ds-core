@@ -547,6 +547,14 @@ tables:
   tfl_line_routes: {class: reference, grants: {api: S, writer: SID}}
   stanox_crs: {class: reference, grants: {api: S, writer: S, schedule_reference: SIUD, trust_backlog: S, trust_consumer: S, full_coverage_ro: S, notifier: S}}
   tiploc_crs: {class: reference, grants: {api: S, writer: S, schedule_reference: SIUD, notifier: S, trust_backlog: S, full_coverage_ro: S, trust_consumer: S}}
+  # Station CRS groups (DS-638; migration 20261129100000): a public CRS and
+  # the member CRS codes it stands for (STP over SPL and SPX). Seeded by the
+  # migration from crates/ds-store/reference-data/station-crs-groups.csv;
+  # nothing writes it at runtime, so read-only grants. The api expands a
+  # group's CRS to its members' TIPLOCs and the notifier matches stops to
+  # a tracked station (ds_store::station_groups); the writer's S is
+  # implied by read_shared, listed to match its neighbours.
+  station_crs_groups: {class: reference, grants: {api: S, writer: S, notifier: S}}
   fixed_links: {class: reference, grants: {api: S, writer: S, schedule_reference: SIUD}}
   # schedule_ingest: no UPDATE (security review L3): the load deletes every
   # row and inserts afresh (ds_store::corpus).
