@@ -3,11 +3,11 @@
 //! St Pancras International (`STP`) over `SPL` (Thameslink, TIPLOC
 //! `STPXBOX`) and `SPX` (the international platforms, TIPLOC `STPANCI`).
 //!
-//! The `station_crs_groups` table (migration 20261129100000) holds a row for
-//! every member of a group including the group's own CRS, whose row has role
-//! `public`. The source of truth is
-//! `reference-data/station-crs-groups.csv`, which the migration's seed
-//! equals (a test in this module checks it).
+//! The `station_crs_groups` table (migrations 20261129100000 and
+//! 20261129120000) holds a row for every member of a group including the
+//! group's own CRS, whose row has role `public`. The source of truth is
+//! `reference-data/station-crs-groups.csv`, which the seed migrations
+//! together equal (a test in this module checks it).
 //!
 //! # Semantics
 //!
@@ -227,7 +227,29 @@ mod tests {
         assert_eq!(g.group_of("KGX"), None);
         assert!(g.is_group("stp"));
         assert!(!g.is_group("SPL"));
-        assert_eq!(g.groups().collect::<Vec<_>>(), ["EBD", "SFA", "STP"]);
+        assert_eq!(
+            g.groups().collect::<Vec<_>>(),
+            [
+                "EBD", "GLC", "GLQ", "HHY", "LPY", "LST", "PAD", "RDG", "SFA", "STP", "TAM", "WIJ",
+                "ZFD", "ZLW"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_platform_set_groups_are_seeded() {
+        let g = seeded();
+        assert_eq!(g.expand("PAD"), ["PAD", "PDX"]);
+        assert_eq!(g.expand("LPY"), ["LPY", "ALE"]);
+        assert_eq!(g.expand("PDX"), ["PDX"]);
+        let mut wij = g.expand("WIJ");
+        wij.sort();
+        assert_eq!(wij, ["WIJ", "WJH", "WJL"]);
+        // Liverpool Lime Street's low level codes are deliberately not
+        // grouped (the Wirral line's LVL and XLV, XLV being Central).
+        assert_eq!(g.expand("LIV"), ["LIV"]);
+        assert!(!g.same_station("LIV", "LVL"));
+        assert!(!g.same_station("LIV", "XLV"));
     }
 
     #[test]
@@ -269,12 +291,18 @@ mod tests {
         assert!(StationGroups::from_csv("group_crs,member_crs,role\nSTP,STP\n").is_err());
     }
 
-    /// The migration's seed and the CSV are the same rows.
+    /// Every seed migration, in order: the CSV is their union.
+    const SEED_MIGRATIONS: [&str; 2] = [
+        include_str!("../migrations/20261129100000_station_crs_groups.sql"),
+        include_str!("../migrations/20261129120000_station_crs_groups_platform_sets.sql"),
+    ];
+
+    /// The migrations' seeds and the CSV are the same rows.
     #[test]
-    fn the_migration_seed_equals_the_csv() {
-        let sql = include_str!("../migrations/20261129100000_station_crs_groups.sql");
-        let mut seed: Vec<String> = sql
-            .lines()
+    fn the_migration_seeds_equal_the_csv() {
+        let mut seed: Vec<String> = SEED_MIGRATIONS
+            .iter()
+            .flat_map(|sql| sql.lines())
             .filter_map(|l| {
                 let l = l.trim().trim_end_matches([',', ';']);
                 let l = l.strip_prefix('(')?.strip_suffix(')')?;
