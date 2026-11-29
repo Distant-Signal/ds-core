@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.18.7 (2026-11-29)
+
+A patch: one contract migration (DS-638) and a batch of line catalogue changes; no grants or ACL change, no breaking Rust API.
+
+- Drop users.discord_id and users_discord_id_key (#120)
+- Fix Northern and Merseyrail line definitions (#123)
+- Fix ScotRail line catalogue stations, aliases and keywords (#125)
+- Fix EMR, Greater Anglia and TfW line catalogue gaps (#124)
+- Fix GWR catalogue drift: WPH alias, Westbury, Exeter stations (#121)
+- Fix Southeastern, Overground, Elizabeth, Chiltern, LNWR and WMR lines (#122)
+- Document that Darwin schedule messages carry no platform (#133)
+- Fix inter-city line aliases and stations (#127)
+- Add the Greater Anglia Hertford East line (#131)
+- Fix SWR, Southern and Thameslink line stations and operators (#126)
+- Gate pre-opening lines on an opens date at the catalogue loader (#129)
+- Add Henbury Loop and Cherwell Valley lines, TfW on south-wales (#136)
+- Add gwr-reading-basingstoke line (#132)
+- Add Lumo West Coast line and a supplementary operator-code list (#128)
+- Add TfW Chester - Liverpool and Chester - Manchester lines (#135)
+- Add Northern Doncaster - Hull and Doncaster - Scunthorpe lines (#130)
+- Add the Southern Redhill to Tonbridge line (#134)
+- Regenerate the pass-through stations for the new catalogue (#137)
+- Count crs_aliases as line stations in the pass-through generator (#138)
+
+**Consumers**: the catalogue changes reach a service only when it bumps to this release and restarts; the `opens` date gate in `ds-lines` is evaluated once at each service's startup (lines/SCHEMA.md, "Lines that have not opened"). `reference-data/extra-toc-codes.csv` is the supplementary operator-code list the validator reads. Nothing in the drop touches a consumer's code: the api stopped reading and writing `users.discord_id` in ds-api#138.
+
+**Migrations** (1): `20261128120000_drop_users_discord_id.sql`. A contract migration: it drops `users.discord_id` and its unique partial index `users_discord_id_key` (`DROP INDEX IF EXISTS`, then `ALTER TABLE ... DROP COLUMN IF EXISTS`, both under `SET LOCAL lock_timeout`; idempotent; no table rewrite). Its header's floor is core v0.18.6: `tag.yml` refuses the tag while the deployed chart pins an image built against an older core, since an older api selects the column and every login would fail with 42703. The account export loses its always-null `discord_id` key.
+
+**Grants**: none. The api has table-level access to `users`, and the notifier's column list omits the column. The Redis ACL is unchanged.
+
 ## v0.18.6 (2026-11-28)
 
 A patch: two expand-only migrations (DS-638); no grants or ACL change, no Rust API change, nothing breaking.
