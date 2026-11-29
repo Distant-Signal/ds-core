@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.20.0 (2026-11-29)
+
+A minor: one expand-only seed migration (DS-638) and a breaking Rust API change on 0.x, because `common::StationDeparture` gained a pub field (`mode`) and the struct is not `non_exhaustive`, so a full struct literal of it no longer compiles. No grants or Redis ACL change.
+
+- Group Liverpool's underground platform sets under their stations (#144): three more `station_crs_groups` rows, LIV over LVL, LVC over XLV and MRF over XMR. The catalogue aliases were already correct.
+- Add an optional mode to StationDeparture for bus and ferry rows (#145): `StationDeparture.mode: Option<ServiceMode>`, with `ServiceMode { Bus, Ferry, Other }` (`Other` catches any unknown value on the wire). Train rows carry no mode and old rows store no key, so there is no migration: `station_samples.departures` is JSONB.
+
+**Consumers**: every crate that builds a `StationDeparture` literal must add `mode: None` when it bumps to this release. Known sites: ds-ingest `crates/full-coverage-consumer/src/stats.rs` (2 literals); ds-pollers `crates/poller-ldbws/src/schema.rs` (the producer) and `platform_history.rs` (a test); ds-api `crates/api/src/render.rs` (about 7 test literals), `data/station_board.rs`, `eta_blend.rs`, `stop_board.rs` (and its helpers), `queries.rs`, `station_stats.rs`, `station_skip.rs` and `routes/train.rs`; ds-workers `crates/aggregator` (`sample_filter.rs`, `queries.rs`, `dedup.rs`, `aggregation.rs`, about 20 literals). Ordering for bus and ferry rows: ds-ingest's `ingest-writer` must carry the field first (serde does it once it bumps), because an older writer drops `mode` and the rows would look like trains; the ds-workers aggregator must exclude rows with a `mode` from line delay and cancellation stats, and ds-api must keep them out of train matching, before poller-ldbws ships. The poller goes last. The api reads the three new Liverpool groups when it next loads `station_crs_groups` (it refreshes every 5 minutes), so no ds-api change is needed for them.
+
+**Migrations** (1, expand-only, so no contract header): `20261129140000_station_crs_groups_liverpool.sql`, which seeds the three Liverpool groups (LIV over LVL, LVC over XLV, MRF over XMR) in `station_crs_groups`.
+
+**Grants**: none. `db-grants.yaml` and `postgres-grants.sql` are unchanged since v0.19.0, and the Redis ACL is unchanged.
+
 ## v0.19.0 (2026-11-29)
 
 A minor: three expand-only migrations (DS-638) and a breaking Rust API change on 0.x, because `common::TrustBacklogEventMessage` gained a pub field (`loc_stanox`), so a struct literal of it no longer compiles. ds-ingest's `trust-backlog-consumer` builds those literals (`labels.rs`, `sink.rs`) and needs `loc_stanox` when it bumps. A new reference table is classified with read grants; no Redis ACL change.
