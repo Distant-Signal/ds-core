@@ -63,6 +63,13 @@ sample_stations = ["RUN", "LIV"]
 # literal station-code collision once Merseyrail's own files exist,
 # same caution the gap analysis already flagged against `northern.toml`.
 
+# Liverpool South Parkway's high-level platforms have their own CIF TIPLOC
+# (ALERTN) and CRS (ALE); this line lists LPY, the low-level code. Avanti
+# calls are all at ALE, never LPY, so without the alias no run of this line
+# reaches its Liverpool end.
+[crs_aliases]
+ALE = "LPY"
+
 # London Euston to Liverpool Lime Street via Crewe and Runcorn, ordered
 # south-east to north-west. EUS through CRE reuse `wcml.toml`'s
 # own `wcml-london`/`wcml-midlands`/`wcml-northwest` segment tags verbatim

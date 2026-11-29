@@ -27,7 +27,7 @@ exclusive-on-several-lines BDM lnwr-marston-vale-line thameslink-bedford
 exclusive-on-several-lines BEE emr-crewe-derby emr-derwent-valley emr-midland-main-line xc-cardiff
 exclusive-on-several-lines BEV hull-trains northern-hull-scarborough
 exclusive-on-several-lines BGN gwr-south-wales tfw-maesteg tfw-vale-of-glamorgan
-exclusive-on-several-lines BHI lnwr-birmingham-crewe wcml-birmingham
+exclusive-on-several-lines BHI lnwr-birmingham-crewe wcml-birmingham xc-south-coast
 exclusive-on-several-lines BHM lnwr-birmingham-crewe wcml-birmingham wmr-camp-hill-line wmr-cross-city wmr-malvern-line
 exclusive-on-several-lines BID merseyrail-wirral tfw-borderlands
 exclusive-on-several-lines BKG c2c overground-suffragette
@@ -140,7 +140,7 @@ exclusive-on-several-lines HIA lnwr-birmingham-crewe wcml-birmingham
 exclusive-on-several-lines HLS southern-coastway-west swr-netley-line swr-portsmouth-direct
 exclusive-on-several-lines HNX merseyrail-northern northern-liverpool-warrington-manchester
 exclusive-on-several-lines HOR southern-brighton-main-line thameslink-southern
-exclusive-on-several-lines HOW hull-trains lner-hull northern-leeds-selby
+exclusive-on-several-lines HOW hull-trains lner-hull northern-leeds-selby tpe-north-hull
 exclusive-on-several-lines HPD thameslink-bedford thameslink-rainham
 exclusive-on-several-lines HPL grand-central northern-durham-coast
 exclusive-on-several-lines HRH southern-arun-valley thameslink-southern

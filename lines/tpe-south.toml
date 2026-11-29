@@ -148,6 +148,13 @@ sample_stations = ["LIV", "MAN", "SHF", "DON", "CLE"]
 minor_delays_pct = 0.30
 delay_threshold_minutes = 10
 
+# Liverpool South Parkway's high-level platforms have their own CIF TIPLOC
+# (ALERTN) and CRS (ALE); this line lists LPY, the low-level code. Avanti
+# and TransPennine calls are all at ALE, never LPY, so without the alias
+# no run of this line reaches its Liverpool end.
+[crs_aliases]
+ALE = "LPY"
+
 # Ordered Liverpool -> Liverpool South Parkway -> Warrington West ->
 # Warrington Central -> Birchwood -> Irlam -> Urmston -> Manchester Oxford
 # Road -> Manchester Piccadilly -> Stockport -> Sheffield -> Meadowhall ->

@@ -3320,6 +3320,9 @@ mod tests {
         // segment, a third different name) - the same station-overlap-only
         // pattern, so it joins this set as a third independent
         // ExclusiveSegment match.
+        //
+        // `tpe-north-hull.toml` calls at Howden too (a few TransPennine
+        // trains a day), on its own `tpe-north-hull` segment: a fourth.
         let inc = incident(
             "HT-1",
             "Signal failure at Howden",
@@ -3335,6 +3338,7 @@ mod tests {
                 "hull-trains".to_string(),
                 "lner-hull".to_string(),
                 "northern-leeds-selby".to_string(),
+                "tpe-north-hull".to_string(),
             ])
         );
         for m in &matches {
@@ -4744,6 +4748,10 @@ mod tests {
         // file (e.g. `xc_hub_incident_propagates_to_every_cross_country_arm`).
         // It's a real second line affected by this incident, still
         // ExclusiveSegment (different segment name, no sharing).
+        //
+        // `xc-south-coast.toml` calls at Birmingham International too
+        // (CrossCountry's south-coast trains), on its own `xc-south-coast`
+        // segment: a third.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -4759,7 +4767,8 @@ mod tests {
             matched_ids,
             HashSet::from([
                 "wcml-birmingham".to_string(),
-                "lnwr-birmingham-crewe".to_string()
+                "lnwr-birmingham-crewe".to_string(),
+                "xc-south-coast".to_string(),
             ])
         );
         for m in &matches {
