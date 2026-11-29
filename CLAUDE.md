@@ -98,5 +98,13 @@ uv run scripts/release.py prepare --bump patch   # a release PR (README.md, "Rel
 - Rust: line data only from `lines/*.toml`, which `ds-lines` embeds; tests in
   inline `mod tests`, DB tests `#[ignore]`d; runtime `sqlx::query`, no
   `query!` macros.
+- **Pre-opening lines**: a line defined before its route opens carries
+  `opens = "YYYY-MM-DD"`; `ds-lines`' loaders leave it out until that London
+  date, evaluated once at each service's startup, and the validator checks
+  it unfiltered. Set it to the first public service day (never early: an
+  open line with no trains reads "Good service"), list the line in
+  `crates/ds-lines`' `GATED` test, and restart the catalogue consumers on
+  the day (lines/SCHEMA.md, "Lines that have not opened"). No station-level
+  `opens`.
 - Never name or cite third-party train-tracking sites, in code, docs or
   commits.

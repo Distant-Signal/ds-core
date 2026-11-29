@@ -24,6 +24,7 @@ named `<id>.toml`; ids are unique (both enforced by
 | `headcode_prefixes` | list[string] | no | Same idea, but matches against the service's headcode. |
 | `trunk_for` | list[string] | no | Ids of other lines this line is the trunk of. Train membership (below) makes a train a `line` member here when its best-fit line is one of these: an LNER Leeds train is one of `lner-ecml`'s own trains between King's Cross and Doncaster. Each id must exist and share an operator with this line (enforced by `line-catalogue-validator`). |
 | `crs_aliases` | table (CRS → CRS) | no | CIF CRS codes that count as one of this line's own stations for schedule membership only. The timetable gives some platforms their own TIPLOC and CRS (the Elizabeth line's `PADTLL` is `PDX`, not `PAD`; Thameslink's `STPXBOX` is `SPL`, not `STP`). Station pages, boards, LDBWS sampling and the incident matcher keep the catalogue CRS. Each key must be a real CRS that is not already one of the line's stations; each value must be one of them (enforced by `line-catalogue-validator`). Written as a `[crs_aliases]` table, e.g. `PDX = "PAD"`. |
+| `opens` | string (`"YYYY-MM-DD"`) | no | The London date the line opens to the public, for a line defined before its route opens. Until that date every service leaves the line out; from it, the line is like any other. Only a line has one, never a `[[stations]]` entry. See "Lines that have not opened" below. |
 
 ## Station object
 
@@ -224,6 +225,149 @@ parse, or names a line or CRS code the catalogue and
 `reference-data/crs-tiploc.csv` do not know, and warns about legs left
 stale by a catalogue edit (which the loader ignores until the next
 regeneration). CI never queries a database.
+
+## Lines that have not opened (`opens`)
+
+A line can be added before its route opens (a reopened branch, a new
+service) with an `opens` date. It must be gated: an ungated line with no
+trains does real harm.
+
+- **It reads "Good service".** The aggregator reports every catalogue
+  line, and with no incident and no sampled departures it infers good
+  service, which it writes to `line_status`. The frontend shows "No data"
+  only for a line with no `line_status` row at all.
+- **It changes other lines' matching.** A line that reuses a live line's
+  exclusive segment turns it into a shared trunk, so the live line's
+  incidents also match the ghost line and the live line loses its
+  exclusivity. Incidents naming its stations or keywords, or an
+  operator-wide incident (a strike notice), match it too.
+- **It gets trains.** schedule-reference publishes a population for any
+  line with one resolvable station and train membership fills it with the
+  live trains that touch it, diversions included (they count passing
+  TIPLOCs). It is listed in the lines API, station pages count it as
+  serving its stations, and LDBWS sampling at a shared station counts
+  other lines' departures for it.
+
+**What the gate does.** `ds-lines`' loaders, `embedded()` and
+`parse_lines()` (and `common::config::parse_lines` for a directory), leave
+out every line whose `opens` is after London's calendar date when they are
+called (`LineDefinition::is_open`, `common::config::open_on`). So the
+matcher and segment registry, the aggregator (which also prunes the line's
+`line_status` row: there is none), poller-incidents, poller-ldbws, the
+api's lists, coverage and matcher, schedule-reference, full-coverage and
+trust-backlog all never see the line, with no change of their own. Each
+line left out is logged at info, though a service whose `--lines-dir`
+parser runs before its logging is set up drops that line. The line is hidden,
+not labelled: nothing shows "opens on" (the date never reaches the api). A
+line with no `opens` is unaffected, on every date. `embedded_unfiltered()`
+and `parse_lines_unfiltered()` return every line, for tooling;
+`line-catalogue-validator` reads every file itself.
+
+**When it appears.** The gate is evaluated when a catalogue is loaded, and
+every service loads its catalogue once, at startup, and builds its indices
+from it there (the api's matcher and CRS index, the incident poller's
+matcher, the backlog consumer's station scope). A running service never
+picks up an opening: the line appears in each service at its first start
+on or after `opens`. So:
+
+- Set `opens` to the day of the first public service, never earlier. Once
+  the date passes, a started service shows the line, as "Good service" if
+  no trains run yet.
+- The release carrying the line must be deployed before that day. On the
+  day, restart the services that load the catalogue (api, schedule-reference,
+  aggregator, ingest-writer, full-coverage-consumer, trust-backlog-consumer,
+  poller-incidents, poller-ldbws), or deploy. Until a service restarts it
+  keeps hiding the line: late, never early. Services restart at different
+  times, so for a while some show the line and some do not (an incident
+  may be matched to it before the aggregator reports it); a restart of the
+  rest settles it.
+- `common::config::next_opening` gives the next `opens` still to come in
+  an unfiltered catalogue: the day a service started today needs its next
+  restart. No service acts on it yet.
+
+**Release order.** The catalogue is embedded in each binary, so a line
+file reaches a service only inside a `ds-lines` build that has the gate:
+an older build has neither the line nor the gate, and no floor or contract
+header is needed. The one exception is `--lines-dir`/`LINES_DIR` pointed
+at a newer catalogue than the build (the chart never sets it): an older
+build ignores `opens` (`LineDefinition` does not deny unknown fields) and
+would serve the line at once. Never point a build older than the gate at
+a catalogue that uses `opens`.
+
+**Checked by the validator** (which reads every line, open or not):
+
+- `opens` is a quoted `"YYYY-MM-DD"` date; anything else fails to load.
+- Error: `opens` more than 36 months away (a typo, or a route too far off
+  to define).
+- Error: `opens` anywhere but the top of the file, such as in a
+  `[[stations]]` entry. A station has no opening date: the loader ignores
+  one, so the station would be served at once.
+- Warning: `opens` on or before today. The line has opened and the field
+  gates nothing; delete it.
+- Every other check applies unchanged. In particular every CRS must be in
+  `reference-data/crs-tiploc.csv`: the gate opens the line on its date
+  with no further review, so it must be complete when it merges. A new
+  station with no CRS in CORPUS yet cannot be defined until a CORPUS
+  refresh brings it. Segment sharing counts the line too, so the baseline
+  records the sharing it will create on opening: review it then.
+
+A test in `crates/ds-lines` (`GATED`) lists the lines that set `opens`:
+adding one names it there, and the pull request that deletes the field
+removes it.
+
+**New stations on a live line** have no gate: add them in the release that
+ships around the day they open. Early is mild (the line lists a stop with
+no calls), but a station that replaces another, or changes a line's
+segments, should land with the timetable change.
+
+**After opening**, delete the field (the validator warns) and the `GATED`
+entry, and regenerate `generated/pass-through.toml`: legs generated before
+opening came from whatever trains touched the line, diversions included.
+
+### Example (illustrative, not a line in `lines/`)
+
+```toml
+id = "gwr-portishead-line"
+name = "Portishead Line"
+mode = "national-rail"
+category = "commuter"
+operators = ["GW"]
+# Illustrative date: set the announced first public service day.
+opens = "2028-12-10"
+
+sample_stations = ["PSN"]
+destination_crs_filter = ["POH"]
+match_keywords = ["Portishead Line"]
+
+[[stations]]
+crs = "BRI"
+role = "terminus"
+segment = "xc-bristol"
+
+[[stations]]
+crs = "BMT"
+role = "minor"
+segment = "xc-south-west"
+
+[[stations]]
+crs = "PSN"
+role = "junction"   # Parson Street Junction: the junction is on the trunk
+segment = "xc-south-west"
+
+[[stations]]
+crs = "PIA"
+role = "minor"
+segment = "gwr-portishead-line"
+
+[[stations]]
+crs = "POH"
+role = "terminus"
+segment = "gwr-portishead-line"
+```
+
+Before 10 December 2028 no service has this line; `xc-south-west` stays
+whatever the open lines make it. From that date each service shows it at
+its next start.
 
 ## Adding a complex operator
 

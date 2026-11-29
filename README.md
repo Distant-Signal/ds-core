@@ -16,7 +16,7 @@ What lives here:
 | `crates/ingest-stream` | The versioned Redis stream envelope between the producers and the writer (golden-pinned). |
 | `crates/ds-store` | The shared SQL, the schema gate, and `migrations/` (forward-only, checksummed in `tests/migration_checksums.lock`). `db-grants.yaml` classifies every database object and gives each service role its grants. |
 | `crates/ds-migrate` | The migrator: the chart's migrate hook Job runs its image. |
-| `crates/ds-lines`, `lines/` | The line catalogue (`lines/*.toml`, `lines/SCHEMA.md`), embedded in every binary that links `ds-lines`. |
+| `crates/ds-lines`, `lines/` | The line catalogue (`lines/*.toml`, `lines/SCHEMA.md`), embedded in every binary that links `ds-lines`. Its loaders serve only the lines open on London's date at load: a line with an `opens` date still to come appears at a service's first start on or after it (`lines/SCHEMA.md`, "Lines that have not opened"). |
 | `crates/line-catalogue-validator`, `reference-data/` | Checks the catalogue's identifiers against the reference data. |
 | `access/` | The Postgres roles setup and rendered grants, and the Redis ACL template. |
 

@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use chrono::{Months, NaiveDate};
 use common::LineDefinition;
 
 use crate::reference::ReferenceData;
@@ -28,7 +29,8 @@ pub(crate) fn load_all(lines_dir: &Path) -> anyhow::Result<Vec<LoadedLine>> {
     for entry in glob::glob(&pattern)? {
         let path = entry?;
         let raw = std::fs::read_to_string(&path)?;
-        let definition = LineDefinition::from_file(&path)?;
+        let definition = LineDefinition::from_file(&path)
+            .map_err(|e| e.context(format!("parsing {}", path.display())))?;
         out.push(LoadedLine {
             path,
             definition,
@@ -270,6 +272,85 @@ pub(crate) fn validate_identity(lines: &[LoadedLine]) -> Vec<Finding> {
                      file is named <id>.toml (rename the file, never the published id)"
                 ),
             });
+        }
+    }
+    findings
+}
+
+/// How far ahead an `opens` date may be: further is almost certainly a
+/// typo (a year of 2208), and a route that far off has no confirmed
+/// stations or service pattern to define yet.
+const OPENS_HORIZON_MONTHS: u32 = 36;
+
+/// The `opens` gate (lines/SCHEMA.md, "Lines that have not opened"),
+/// checked against London date `today`. The validator reads every line,
+/// open or not ([`load_all`]), so a line still to open gets every other
+/// check too: its CRS codes must be in `reference-data/crs-tiploc.csv`
+/// like any other line's, since the gate opens it on its date with no
+/// further review.
+///
+/// - Error: `opens` more than [`OPENS_HORIZON_MONTHS`] months after
+///   `today`.
+/// - Error: an `opens` key anywhere but the top level, such as in a
+///   `[[stations]]` entry. Only a line has an opening date: the loader
+///   ignores a station's, so the station would be served at once.
+/// - Warning: `opens` on or before `today`. The line is open and the
+///   field gates nothing; delete it (non-blocking, so the day after an
+///   opening fails no unrelated pull request).
+///
+/// A malformed date (anything but a quoted `"YYYY-MM-DD"`) fails
+/// [`load_all`] itself, naming the file.
+pub(crate) fn validate_opens(lines: &[LoadedLine], today: NaiveDate) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let horizon = today.checked_add_months(Months::new(OPENS_HORIZON_MONTHS));
+    for line in lines {
+        let finding = |line_no: Option<usize>, severity: Severity, message: String| Finding {
+            path: line.path.clone(),
+            line_no,
+            severity,
+            message,
+        };
+        if let Some(opens) = line.definition.opens {
+            let line_no = key_line_number(&line.raw, "opens");
+            if opens <= today {
+                findings.push(finding(
+                    line_no,
+                    Severity::Warning,
+                    format!(
+                        "opens = \"{opens}\" is not after today ({today}): the line has opened, \
+                         so the field gates nothing; delete it (and the line's GATED entry in \
+                         crates/ds-lines)"
+                    ),
+                ));
+            } else if horizon.is_some_and(|horizon| opens > horizon) {
+                findings.push(finding(
+                    line_no,
+                    Severity::Error,
+                    format!(
+                        "opens = \"{opens}\" is more than {OPENS_HORIZON_MONTHS} months after \
+                         today ({today}) -- a typo, or a route too far off to define yet"
+                    ),
+                ));
+            }
+        }
+        // TOML puts every top-level key before the first table header, so
+        // an `opens` after one belongs to a table (a `[[stations]]` entry).
+        let mut in_table = false;
+        for (idx, text) in line.raw.lines().enumerate() {
+            let text = text.trim_start();
+            if text.starts_with('[') {
+                in_table = true;
+            } else if in_table && (text.starts_with("opens =") || text.starts_with("opens=")) {
+                findings.push(finding(
+                    Some(idx + 1),
+                    Severity::Error,
+                    "`opens` inside a table (a [[stations]] entry?) -- only a line has an \
+                     opening date, at the top of its file; the loader ignores this one, so \
+                     the station would be served at once. Add a new station to a live line in \
+                     the release that ships when it opens (lines/SCHEMA.md)"
+                        .to_string(),
+                ));
+            }
         }
     }
     findings
@@ -916,6 +997,103 @@ operators = ["XC"]
 
     /// A per-test tempdir under the crate's own `target/` -- avoids a new
     /// dev-dependency (`tempfile`) purely for these tests.
+    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    fn opens_findings(body: &str, today: NaiveDate) -> Vec<Finding> {
+        let dir = tempfile_dir();
+        write_line_file(&dir, "test-line", body);
+        let lines = load_all(&dir).unwrap();
+        let findings = validate_opens(&lines, today);
+        std::fs::remove_dir_all(&dir).ok();
+        findings
+    }
+
+    #[test]
+    fn a_future_opens_inside_the_horizon_is_clean() {
+        let body = format!("{HEADER}opens = \"2028-12-14\"\n\n[[stations]]\ncrs = \"WOK\"\n");
+        assert!(opens_findings(&body, day(2026, 11, 28)).is_empty());
+        // Exactly 36 months out is still inside.
+        assert!(opens_findings(&body, day(2025, 12, 14)).is_empty());
+        // And a line with no `opens` has nothing to report.
+        let plain = format!("{HEADER}\n[[stations]]\ncrs = \"WOK\"\n");
+        assert!(opens_findings(&plain, day(2026, 11, 28)).is_empty());
+    }
+
+    #[test]
+    fn an_opens_on_or_before_today_is_a_warning() {
+        let body = format!("{HEADER}opens = \"2028-12-14\"\n\n[[stations]]\ncrs = \"WOK\"\n");
+        let expected_line = body
+            .lines()
+            .position(|l| l.starts_with("opens ="))
+            .map(|i| i + 1);
+        for today in [day(2028, 12, 14), day(2029, 6, 1)] {
+            let findings = opens_findings(&body, today);
+            assert_eq!(findings.len(), 1, "{today}");
+            assert_eq!(findings[0].severity, Severity::Warning);
+            assert!(findings[0].message.contains("delete it"));
+            assert_eq!(findings[0].line_no, expected_line);
+        }
+        // The day before, it still gates.
+        assert!(opens_findings(&body, day(2028, 12, 13)).is_empty());
+    }
+
+    #[test]
+    fn an_opens_past_the_horizon_is_an_error() {
+        let body = format!("{HEADER}opens = \"2208-12-14\"\n\n[[stations]]\ncrs = \"WOK\"\n");
+        let findings = opens_findings(&body, day(2026, 11, 28));
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].severity, Severity::Error);
+        assert!(findings[0].message.contains("36 months"));
+        let body = format!("{HEADER}opens = \"2029-11-29\"\n\n[[stations]]\ncrs = \"WOK\"\n");
+        assert_eq!(opens_findings(&body, day(2026, 11, 28)).len(), 1);
+    }
+
+    #[test]
+    fn a_station_opens_is_an_error() {
+        let body = format!(
+            "{HEADER}\n[[stations]]\ncrs = \"WOK\"\n\n[[stations]]\ncrs = \"GLD\"\nopens = \"2028-12-14\"\n"
+        );
+        let expected_line = body
+            .lines()
+            .position(|l| l.starts_with("opens ="))
+            .map(|i| i + 1);
+        let findings = opens_findings(&body, day(2026, 11, 28));
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].severity, Severity::Error);
+        assert!(findings[0].message.contains("[[stations]]"));
+        assert_eq!(findings[0].line_no, expected_line);
+    }
+
+    #[test]
+    fn a_malformed_opens_fails_the_load_naming_the_file() {
+        for bad in ["\"14/12/2028\"", "\"2028-02-30\"", "2028"] {
+            let dir = tempfile_dir();
+            let body = format!("{HEADER}opens = {bad}\n\n[[stations]]\ncrs = \"WOK\"\n");
+            write_line_file(&dir, "test-line", &body);
+            let err = load_all(&dir).err().map(|e| format!("{e:#}"));
+            std::fs::remove_dir_all(&dir).ok();
+            let err = err.unwrap_or_else(|| panic!("{bad} must not load"));
+            assert!(err.contains("test-line.toml"), "{err}");
+        }
+    }
+
+    /// A line still to open gets the CRS check like any other: its codes
+    /// must be in the reference data before it may be defined.
+    #[test]
+    fn a_line_still_to_open_still_needs_known_crs_codes() {
+        let dir = tempfile_dir();
+        let body = format!("{HEADER}opens = \"2028-12-14\"\n\n[[stations]]\ncrs = \"ZZZ\"\n");
+        write_line_file(&dir, "test-line", &body);
+        let lines = load_all(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        let findings = validate_lines(&lines, &reference_with(&[], &["XC"]));
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].severity, Severity::Error);
+        assert!(findings[0].message.contains("ZZZ"));
+    }
+
     fn tempfile_dir() -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "line-catalogue-validator-test-{}-{}",
