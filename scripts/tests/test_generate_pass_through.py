@@ -6,6 +6,7 @@ uv run python -m unittest discover -s scripts/tests
 import datetime as dt
 import importlib.util
 import sys
+import tempfile
 import tomllib
 import unittest
 from collections import Counter
@@ -138,6 +139,59 @@ class PassThroughGeneratorTest(unittest.TestCase):
         legs = gen.legs_for(index, owned["bml"], bml(), KNOWN)
         self.assertEqual(running(legs), [])
         self.assertIn(("LBG", "ECR"), breaks(legs))
+
+    def test_crs_aliases_count_as_the_line_station(self) -> None:
+        """A train calling at an alias CRS calls at the catalogue station.
+
+        Liverpool South Parkway's high level is ALE in CIF; the line lists
+        LPY with `ALE = "LPY"`. Without the alias neither leg touching LPY
+        has a train, and both would be breaks.
+        """
+        line = gen.Line(
+            "halton",
+            frozenset({"AW"}),
+            ("CTR", "RUN", "LPY", "LIV"),
+            {"ALE": "LPY", "QQQ": "NOT"},
+        )
+        self.assertEqual(line.crs_aliases, {"ALE": "LPY"})
+        trains = [
+            train("AW", "CTR", "HSB", "FRD", "RUN", "DIT", "ALE", "EDH", "LIV"),
+            train("AW", "LIV", "EDH", "ALE", "DIT", "RUN", "FRD", "HSB", "CTR"),
+        ]
+        index = gen.Index(trains)
+        owned = gen.line_trains(index, [line])
+        self.assertEqual(owned["halton"], {0, 1})
+        known = {"HSB", "FRD", "DIT", "EDH", "ALE"}
+        legs = gen.legs_for(index, owned["halton"], line, known)
+        self.assertEqual(breaks(legs), [])
+        self.assertEqual(
+            [(leg.origin, leg.destination, leg.via) for leg in running(legs)],
+            [
+                ("CTR", "RUN", ("HSB", "FRD")),
+                ("RUN", "LPY", ("DIT",)),
+                ("LPY", "LIV", ("EDH",)),
+            ],
+        )
+        # The same line without the alias: LPY is never reached.
+        plain = gen.Line("halton", frozenset({"AW"}), ("CTR", "RUN", "LPY", "LIV"))
+        owned = gen.line_trains(index, [plain])
+        legs = gen.legs_for(index, owned["halton"], plain, known)
+        self.assertEqual(breaks(legs), [("RUN", "LPY"), ("LPY", "LIV")])
+
+    def test_load_lines_reads_crs_aliases(self) -> None:
+        """A line file's `[crs_aliases]` table reaches the Line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "a.toml").write_text(
+                'id = "a"\noperators = ["AW"]\n[crs_aliases]\nale = "LPY"\n'
+                '[[stations]]\ncrs = "RUN"\n[[stations]]\ncrs = "LPY"\n',
+                encoding="utf-8",
+            )
+            Path(tmp, "b.toml").write_text(
+                'id = "b"\noperators = ["AW"]\n[[stations]]\ncrs = "RUN"\n',
+                encoding="utf-8",
+            )
+            lines = gen.load_lines(Path(tmp))
+        self.assertEqual([line.crs_aliases for line in lines], [{"ALE": "LPY"}, {}])
 
     def test_route_of_prefers_the_most_common_path(self) -> None:
         """A different, rarer route never replaces the common one."""
