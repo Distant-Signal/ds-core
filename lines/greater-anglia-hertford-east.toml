@@ -1,0 +1,80 @@
+id = "greater-anglia-hertford-east"
+name = "Hertford East Branch"
+mode = "national-rail"
+category = "commuter"
+operators = ["LE"]  # Greater Anglia
+sample_stations = ["BXB", "WAR", "HFE"]
+destination_crs_filter = ["HFE"]
+match_keywords = ["Hertford East"]
+
+# Liverpool Street - Hertford East: the Lea Valley route to Broxbourne, where
+# the Hertford East branch leaves the West Anglia Main Line. 84 LE trains a
+# weekday call at each of Rye House, St Margarets, Ware and Hertford East, and
+# no other catalogue line carries them. Liverpool Street to Broxbourne is the
+# same track as `greater-anglia-west-anglia.toml`, so it keeps that file's
+# shared trunk segment and Broxbourne is the junction; the exclusive segment
+# starts at Rye House.
+
+[severity_overrides]
+minor_delays_pct = 0.25
+delay_threshold_minutes = 5
+
+[[stations]]
+crs = "LST"
+role = "terminus"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "TOM"
+role = "major"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "PON"
+role = "minor"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "BMD"
+role = "minor"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "ENL"
+role = "minor"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "WLC"
+role = "minor"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "CHN"
+role = "minor"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "BXB"
+role = "junction"
+segment = "waml-trunk-london"
+
+[[stations]]
+crs = "RYH"
+role = "minor"
+segment = "greater-anglia-hertford-east-branch"
+
+[[stations]]
+crs = "SMT"
+role = "minor"
+segment = "greater-anglia-hertford-east-branch"
+
+[[stations]]
+crs = "WAR"
+role = "minor"
+segment = "greater-anglia-hertford-east-branch"
+
+[[stations]]
+crs = "HFE"
+role = "terminus"
+segment = "greater-anglia-hertford-east-branch"

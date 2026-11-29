@@ -4105,7 +4105,8 @@ mod tests {
         // segment-decision comment (both routes run over the same physical
         // West Anglia Main Line tracks from Liverpool Street through
         // Stansted Mountfitchet). An incident here should propagate to both
-        // lines as SharedSegment.
+        // lines as SharedSegment, and to greater-anglia-hertford-east.toml,
+        // whose Liverpool Street - Broxbourne stretch is the same track.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -4121,7 +4122,8 @@ mod tests {
             matched_ids,
             HashSet::from([
                 "greater-anglia-west-anglia".to_string(),
-                "greater-anglia-stansted-express".to_string()
+                "greater-anglia-stansted-express".to_string(),
+                "greater-anglia-hertford-east".to_string()
             ])
         );
         for m in &matches {
