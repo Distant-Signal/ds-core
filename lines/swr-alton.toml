@@ -34,6 +34,12 @@ role = "junction"
 segment = "swr-trunk-waterloo"
 
 [[stations]]
+crs = "WBY"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# West Byfleet. Most Alton line trains call here.
+
+[[stations]]
 crs = "WOK"
 tiploc = "WOKING"
 role = "junction"
@@ -58,6 +64,14 @@ segment = "swr-trunk-waterloo"
 # sourcing. A new segment name (rather than reusing `swr-alton-branch`
 # wholesale) keeps Farnham/Bentley/Alton below correctly exclusive to this
 # file - swr-ascot-aldershot.toml's own trains never reach past Aldershot.
+
+[[stations]]
+crs = "BKO"
+role = "minor"
+segment = "swr-alton-branch"
+# Brookwood. Most Alton line trains call here, between Woking and the
+# Ash Vale junction.
+
 [[stations]]
 crs = "AHV"
 tiploc = "ASHVALE"

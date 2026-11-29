@@ -2,7 +2,7 @@ id = "swr-epsom-mole-valley"
 name = "Epsom / Mole Valley Line (Dorking / Effingham Junction)"
 mode = "national-rail"
 category = "regional"
-operators = ["SW"]
+operators = ["SW", "SN"]
 
 # ============================================================================
 # WHY THIS FILE EXISTS
@@ -81,10 +81,10 @@ operators = ["SW"]
 # thumb, Leatherhead itself stays on `swr-epsom-line`; the two exclusive
 # continuations start at the next station each way.
 #
-# `swr-mole-valley-dorking` (new, exclusive): covers Dorking alone. Real
+# `swr-mole-valley-dorking` (new, exclusive): covers Box Hill & Westhumble and Dorking. Real
 # Southern-operated services also reach Dorking from a different direction
-# (via Sutton) - see SCOPE BOUNDARIES below for why that side is not
-# modelled and this is deliberately NOT a shared segment name today.
+# (via Sutton); they are counted here through the SN operator, see SCOPE
+# BOUNDARIES below.
 #
 # `swr-effingham-spur` (new, exclusive): covers Bookham alone, the one
 # station between the Leatherhead fork and the Effingham Junction merge
@@ -148,20 +148,12 @@ sample_stations = ["SNL", "AHD", "BKA"]
 # ============================================================================
 # - Southern's own "Sutton and Mole Valley lines" service (Sutton - Epsom -
 #   Ashtead - Leatherhead - Box Hill & Westhumble - Dorking, continuing to
-#   Horsham): per Leatherhead's and Dorking's own Services sections, this is
-#   a real, second operator genuinely sharing the Epsom-Ashtead-Leatherhead
-#   track this file also models, but southern-epsom-downs.toml's own SCOPE
-#   BOUNDARIES already flags the whole "Sutton-Epsom-Dorking/Horsham Mole
-#   Valley services" group as a documented, still-open gap beyond this
-#   task's assignment - not modelled by any file yet, including this one.
-#   When it is, Epsom/Ashtead/Leatherhead/Dorking here should very likely
-#   become genuine shared-trunk stations with that future file - flagged
-#   for the controller and for whichever future task adds it.
-# - Box Hill & Westhumble: the one intermediate station on that
-#   Southern-only Leatherhead-Dorking stretch - not this line's own station,
-#   per Leatherhead's own neighbouring-station data (this line's own
-#   Leatherhead neighbour towards Guildford is Bookham, not Box Hill &
-#   Westhumble).
+#   Horsham): Southern (SN) is now one of this line's operators, so its
+#   trains over the Epsom-Leatherhead-Dorking track count as this line's
+#   own. The Sutton-Epsom and Dorking-Horsham ends are still in no line;
+#   whether they get their own files is an open modelling decision.
+# - Box Hill & Westhumble (BXW) is on this line, on the Dorking fork's
+#   segment: both SWR and Southern call there (about 39 and 38 trains a day).
 # - The North Downs Line's own Dorking West/Dorking Deepdene (a different,
 #   already-modelled pair of stations - swr-north-downs.toml): station
 #   overlap only with this file's own Dorking (Main), not a shared segment
@@ -182,6 +174,12 @@ segment = "swr-trunk-waterloo"
 crs = "CLJ"
 role = "junction"
 segment = "swr-trunk-waterloo"
+
+[[stations]]
+crs = "EAD"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Earlsfield. Most Epsom trains call here.
 
 [[stations]]
 crs = "WIM"
@@ -246,6 +244,12 @@ segment = "swr-epsom-line"
 # of thumb; see SEGMENTS above.
 
 [[stations]]
+crs = "BXW"
+role = "minor"
+segment = "swr-mole-valley-dorking"
+# Box Hill & Westhumble. Between Leatherhead and Dorking; Southern and SWR both call.
+
+[[stations]]
 crs = "DKG"
 role = "terminus"
 segment = "swr-mole-valley-dorking"
@@ -253,8 +257,9 @@ segment = "swr-mole-valley-dorking"
 # Dorking West (DKT) and Dorking Deepdene (DPD) on the North Downs Line
 # (swr-north-downs.toml) - station overlap only, not a shared segment
 # (different physical route into the Dorking area). Southern also serves
-# this exact station from a different direction (via Sutton) - not
-# modelled by any file yet, see SCOPE BOUNDARIES.
+# this exact station from a different direction (via Sutton): counted here
+# through the SN operator, see SCOPE BOUNDARIES. Order: the Dorking fork
+# (BXW, DKG) is listed before the Bookham/Effingham Junction fork.
 
 [[stations]]
 crs = "BKA"

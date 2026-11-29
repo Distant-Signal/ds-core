@@ -115,9 +115,33 @@ role = "junction"
 segment = "swr-trunk-waterloo"
 
 [[stations]]
+crs = "EAD"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Earlsfield. Every Hampton Court train calls here.
+
+[[stations]]
 crs = "WIM"
 role = "major"
 segment = "swr-trunk-waterloo"
+
+[[stations]]
+crs = "RAY"
+role = "junction"
+segment = "swr-trunk-waterloo"
+# Raynes Park. Every Hampton Court train calls here.
+
+[[stations]]
+crs = "NEM"
+role = "junction"
+segment = "swr-trunk-waterloo"
+# New Malden. Every Hampton Court train calls here.
+
+[[stations]]
+crs = "BRS"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Berrylands. Every Hampton Court train calls here.
 
 [[stations]]
 crs = "SUR"

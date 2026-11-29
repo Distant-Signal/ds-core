@@ -284,12 +284,12 @@ segment = "coastway-west-brighton"
 # ============================================================================
 [[stations]]
 crs = "LIT"
-role = "terminus"
-segment = "coastway-west-littlehampton"
+role = "minor"
+segment = "coastway-west-brighton"
 # Littlehampton. See LITTLEHAMPTON LOOP AND BOGNOR REGIS BRANCH above - a
 # real loop with two rejoin points (Angmering and Ford), not a dead-end
-# spur, but modelled as a single-station exclusive segment since neither
-# triangle junction has its own CRS code.
+# spur: trains run Angmering - Littlehampton - Ford, so it is a through
+# station on the main segment (neither triangle junction has its own CRS).
 
 [[stations]]
 crs = "FOD"
@@ -308,13 +308,6 @@ segment = "coastway-west-brighton"
 # Barnham. Junction per the shared-trunk rule of thumb: the Bognor Regis
 # branch (see LITTLEHAMPTON LOOP AND BOGNOR REGIS BRANCH above) diverges
 # here (the former Barnham Junction).
-
-[[stations]]
-crs = "BOG"
-role = "terminus"
-segment = "coastway-west-bognor-regis"
-# Bognor Regis. See LITTLEHAMPTON LOOP AND BOGNOR REGIS BRANCH above - was
-# completely absent from this catalogue before this fix.
 
 [[stations]]
 crs = "CCH"
@@ -411,3 +404,13 @@ segment = "coastway-west-portsmouth"
 # (per Wikipedia and nationalrail.co.uk, cross-checked as described in
 # SOURCING above) - also swr-portsmouth-direct.toml's own terminus,
 # station overlap only, see above.
+
+[[stations]]
+crs = "BOG"
+role = "terminus"
+segment = "coastway-west-bognor-regis"
+# Bognor Regis. See LITTLEHAMPTON LOOP AND BOGNOR REGIS BRANCH above - was
+# completely absent from this catalogue before this fix.
+# Listed after Portsmouth Harbour because it is a branch off Barnham, not
+# on the Brighton-Portsmouth path; keeping it between BAA and CCH made
+# incident routes jump out along the branch and back.

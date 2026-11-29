@@ -118,6 +118,12 @@ role = "junction"
 segment = "swr-trunk-waterloo"
 
 [[stations]]
+crs = "EAD"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Earlsfield. Most Guildford trains call here (slow-line pattern).
+
+[[stations]]
 crs = "WIM"
 role = "major"
 segment = "swr-trunk-waterloo"

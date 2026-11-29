@@ -123,6 +123,13 @@ delay_threshold_minutes = 4
 # STATIONS
 # ============================================================================
 [[stations]]
+crs = "PUO"
+role = "minor"
+segment = "southern-purley-branches"
+# Purley Oaks. Every branch train calls here, on the approach to Purley; shared
+# verbatim with the other Purley branch line.
+
+[[stations]]
 crs = "PUR"
 role = "junction"
 segment = "southern-purley-branches"

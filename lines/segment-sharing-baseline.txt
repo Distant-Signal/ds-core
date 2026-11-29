@@ -234,6 +234,7 @@ exclusive-on-several-lines OLF gwr-heart-of-wessex gwr-main-line gwr-wessex-main
 exclusive-on-several-lines OLT chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines OMS merseyrail-northern northern-ormskirk
 exclusive-on-several-lines ORE southern-coastway-east southern-marshlink
+exclusive-on-several-lines ORP southeastern-main-line thameslink-southern
 exclusive-on-several-lines OTF southeastern-maidstone-east thameslink-southern
 exclusive-on-several-lines OXF chiltern-oxford gwr-cotswold gwr-thames-valley xc-south-coast
 exclusive-on-several-lines OXN northern-lakes tpe-anglo-scottish
@@ -244,6 +245,7 @@ exclusive-on-several-lines PBO emr-lincoln-peterborough emr-regional xc-stansted
 exclusive-on-several-lines PBR great-northern-kings-lynn great-northern-suburban
 exclusive-on-several-lines PCD gwr-south-wales tfw-maesteg
 exclusive-on-several-lines PDW southeastern-main-line southeastern-medway-valley
+exclusive-on-several-lines PET southeastern-main-line thameslink-southern
 exclusive-on-several-lines PFM grand-central-bradford northern-pontefract-line
 exclusive-on-several-lines PLU southeastern-north-kent thameslink-rainham
 exclusive-on-several-lines PMH southern-coastway-west swr-netley-line swr-portsmouth-direct
