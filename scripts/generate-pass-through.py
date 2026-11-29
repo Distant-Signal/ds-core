@@ -31,10 +31,13 @@ most often: `line_trains`) that call at or pass both, keeping only paths
 with no other station of the line in between (so A and B really are
 adjacent on the train's route). The most common path, or a fuller record
 of the same route (`route_of`), gives the leg's stations, in order from A
-to B. Only CRS codes in the `stations` reference table are kept (TIPLOCs
-of junctions and depots that carry a CRS are not places an incident names).
-A leg none of the line's trains runs (a branch boundary in the catalogue's
-station order) gets nothing.
+to B. A line's `crs_aliases` (a CIF CRS some platforms of one of its
+stations carry, such as Liverpool South Parkway's high level, ALE, for LPY)
+count as that station on its trains' paths, as in train membership
+(`schedule_query::line_membership`). Only CRS codes in the `stations`
+reference table are kept (TIPLOCs of junctions and depots that carry a CRS
+are not places an incident names). A leg none of the line's trains runs
+(a branch boundary in the catalogue's station order) gets nothing.
 
 Run it after each timetable change (the December and May principal
 changes) and after changing a line's stations, commit the result, and see
@@ -87,6 +90,31 @@ class Line:
     id: str
     operators: frozenset[str]
     stations: tuple[str, ...]
+    # CIF CRS -> one of `stations` (the catalogue's `[crs_aliases]`).
+    crs_aliases: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Keep only aliases of the line's own stations, as membership does."""
+        self.crs_aliases = {
+            alias: target
+            for alias, target in self.crs_aliases.items()
+            if target in self.stations
+        }
+
+    def path_of(self, train: Train) -> tuple[str, ...]:
+        """Return the train's path as this line sees it: aliases as their station."""
+        if not self.crs_aliases:
+            return train.path
+        path: list[str] = []
+        for crs in train.path:
+            seen = self.crs_aliases.get(crs, crs)
+            if not path or path[-1] != seen:
+                path.append(seen)
+        return tuple(path)
+
+    def codes_of(self, crs: str) -> set[str]:
+        """Return the CIF CRS codes that count as station `crs` on this line."""
+        return {crs} | {a for a, target in self.crs_aliases.items() if target == crs}
 
 
 @dataclass
@@ -130,6 +158,10 @@ def load_lines(lines_dir: Path) -> list[Line]:
                 id=str(data["id"]),
                 operators=frozenset(str(op) for op in data["operators"]),
                 stations=tuple(str(s["crs"]) for s in data["stations"]),
+                crs_aliases={
+                    str(alias).upper(): str(target).upper()
+                    for alias, target in data.get("crs_aliases", {}).items()
+                },
             )
         )
     return sorted(lines, key=lambda line: line.id)
@@ -151,9 +183,8 @@ def line_trains(index: Index, lines: Sequence[Line]) -> dict[str, set[int]]:
             by_operator[operator].append(line)
     owned: dict[str, set[int]] = defaultdict(set)
     for i, train in enumerate(index.trains):
-        on_route = set(train.path)
         scores = [
-            (len(on_route.intersection(line.stations)), line.id)
+            (len(set(line.path_of(train)).intersection(line.stations)), line.id)
             for line in by_operator[train.operator]
         ]
         best = max((score for score, _ in scores), default=0)
@@ -183,16 +214,20 @@ def leg_paths(
     others = stations - {a, b}
     needed = min(3, len(stations))
     paths: Counter[tuple[str, ...]] = Counter()
-    candidates = set(index.by_crs.get(a, ())) & set(index.by_crs.get(b, ()))
+
+    def reaching(crs: str) -> set[int]:
+        return {i for code in line.codes_of(crs) for i in index.by_crs.get(code, ())}
+
+    candidates = reaching(a) & reaching(b)
     if trains is not None:
         candidates &= trains
     for i in sorted(candidates):
-        train = index.trains[i]
-        if trains is None and len(stations.intersection(train.path)) < needed:
+        path = line.path_of(index.trains[i])
+        if trains is None and len(stations.intersection(path)) < needed:
             continue
-        i_a, i_b = train.path.index(a), train.path.index(b)
+        i_a, i_b = path.index(a), path.index(b)
         lo, hi = sorted((i_a, i_b))
-        via = train.path[lo + 1 : hi]
+        via = path[lo + 1 : hi]
         if i_a > i_b:
             via = via[::-1]
         if len(via) > MAX_VIA or others.intersection(via):
