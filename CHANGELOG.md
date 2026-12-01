@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.20.1 (2026-12-01)
+
+A patch: one expand-only migration (DS-638) and an additive Rust API, no breaking change. `ds_store::station_groups::StationGroups` gains `label_of` and `from_labelled_rows`; `from_rows`, `from_csv`, `load`, `expand`, `same_station`, `group_of`, `is_group` and `groups` keep their signatures, and `StationGroups`' new field is private. `from_csv` accepts both the three-column and the four-column header, and the line catalogue validator accepts both. No grants or Redis ACL change.
+
+- Add an optional label to station_crs_groups members (#147): a nullable `label` column, seeded for SPL (Thameslink platforms), SPX, SDI and EBF (International platforms) and HII (Overground platforms); RDZ stays NULL. `reference-data/station-crs-groups.csv` has a fourth `label` column, so the text of the public `STATION_CRS_GROUPS_CSV` constant gained a column.
+
+**Consumers**: ds-api can call `StationGroups::label_of` after it bumps to this release. An older loader ignores the new column. A newer loader selecting `label` needs the migration applied first, which the migrate hook does when the `ds-migrate` image is pinned before the service. The production database is still on `ds-migrate` v0.19.0, so v0.20.0's migration (the Liverpool groups, `20261129140000`) and this release's label column both reach it with the next migrate pin.
+
+**Migrations** (1, expand-only, so no contract header): `20261129150000_station_crs_groups_label.sql`, which adds the nullable `station_crs_groups.label` and seeds the five labels (idempotent: an existing label is kept). The next migrate pin also applies v0.20.0's `20261129140000_station_crs_groups_liverpool.sql`.
+
+**Grants**: none. `db-grants.yaml` and `postgres-grants.sql` are unchanged since v0.20.0 (the new column sits on a table that already has read grants), and the Redis ACL is unchanged.
+
 ## v0.20.0 (2026-11-29)
 
 A minor: one expand-only seed migration (DS-638) and a breaking Rust API change on 0.x, because `common::StationDeparture` gained a pub field (`mode`) and the struct is not `non_exhaustive`, so a full struct literal of it no longer compiles. No grants or Redis ACL change.
