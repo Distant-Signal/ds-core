@@ -136,6 +136,17 @@ pub async fn upsert_station_samples_on(
         .iter()
         .map(|s| pg_text_array_literal(&board_tiplocs(&s.departures)))
         .collect();
+    // `truncated_to` is the sample's own property, replaced on every write:
+    // a later full board (None) clears it. A 0 or out-of-range value is not
+    // a row count, so it reads as unknown (NULL).
+    let truncated_to: Vec<Option<i16>> = batch
+        .iter()
+        .map(|s| {
+            s.truncated_to
+                .filter(|n| *n > 0)
+                .and_then(|n| i16::try_from(n).ok())
+        })
+        .collect();
 
     // `polled_at` is the sample's own age, read per station, so it must
     // advance on every poll even when the board is unchanged. The narrowest
@@ -147,10 +158,10 @@ pub async fn upsert_station_samples_on(
     // HOT (no indexed column changes).
     let sql = format!(
         r"
-        INSERT INTO station_samples (crs, polled_at, departures, tiplocs)
-        SELECT crs, polled_at, departures, tiplocs::text[]
-        FROM UNNEST($1::text[], $2::timestamptz[], $3::jsonb[], $4::text[])
-            AS i(crs, polled_at, departures, tiplocs)
+        INSERT INTO station_samples (crs, polled_at, departures, tiplocs, truncated_to)
+        SELECT crs, polled_at, departures, tiplocs::text[], truncated_to
+        FROM UNNEST($1::text[], $2::timestamptz[], $3::jsonb[], $4::text[], $5::int2[])
+            AS i(crs, polled_at, departures, tiplocs, truncated_to)
         ON CONFLICT (crs) DO UPDATE SET
             polled_at  = EXCLUDED.polled_at,
             departures = CASE
@@ -158,9 +169,12 @@ pub async fn upsert_station_samples_on(
                 THEN EXCLUDED.departures
                 ELSE station_samples.departures
             END,
-            tiplocs    = EXCLUDED.tiplocs
-        WHERE (station_samples.polled_at, station_samples.departures, station_samples.tiplocs)
-              IS DISTINCT FROM (EXCLUDED.polled_at, EXCLUDED.departures, EXCLUDED.tiplocs){}
+            tiplocs    = EXCLUDED.tiplocs,
+            truncated_to = EXCLUDED.truncated_to
+        WHERE (station_samples.polled_at, station_samples.departures, station_samples.tiplocs,
+               station_samples.truncated_to)
+              IS DISTINCT FROM (EXCLUDED.polled_at, EXCLUDED.departures, EXCLUDED.tiplocs,
+                                EXCLUDED.truncated_to){}
         ",
         and_guard(guard)
     );
@@ -169,9 +183,170 @@ pub async fn upsert_station_samples_on(
         .bind(&polled_at)
         .bind(&departures)
         .bind(&tiplocs)
+        .bind(&truncated_to)
         .execute(conn)
         .await?
         .rows_affected())
+}
+
+/// Records the stations whose LDBWS board fetch failed (DS-638, schema
+/// `station-sample-failures/1`) in `station_sample_failures`, leaving
+/// `station_samples` -- the last good board and its `polled_at` --
+/// untouched. One row per station: a failure newer than the stored one
+/// replaces it, extending the run (`consecutive_failures + 1`) unless a
+/// good sample landed since the previous failure, which restarts it at 1
+/// with `first_failed_at = failed_at`. An older or equal `failed_at`
+/// changes nothing (re-delivery and out-of-order entries are no-ops).
+/// Returns the rows written.
+///
+/// No success-side write is needed: [`station_board_gaps_on`] counts a
+/// failure only while it is newer than the sample's `polled_at`.
+pub async fn record_sample_failure_on(
+    conn: &mut PgConnection,
+    failures: &[common::StationSampleFailure],
+) -> sqlx::Result<u64> {
+    if failures.is_empty() {
+        return Ok(0);
+    }
+    let batch = last_per_key(failures, |f| normalize_code(&f.crs));
+    let crs: Vec<String> = batch.iter().map(|f| normalize_code(&f.crs)).collect();
+    let failed_at: Vec<DateTime<Utc>> = batch.iter().map(|f| f.failed_at).collect();
+    let reason: Vec<&str> = batch.iter().map(|f| f.reason.as_str()).collect();
+    let sql = r"
+        INSERT INTO station_sample_failures AS f
+            (crs, first_failed_at, last_failed_at, consecutive_failures, last_reason)
+        SELECT crs, failed_at, failed_at, 1, reason
+        FROM UNNEST($1::text[], $2::timestamptz[], $3::text[])
+            AS i(crs, failed_at, reason)
+        ON CONFLICT (crs) DO UPDATE SET
+            first_failed_at = CASE
+                WHEN COALESCE((SELECT s.polled_at FROM station_samples s WHERE s.crs = f.crs)
+                              > f.last_failed_at, FALSE)
+                THEN EXCLUDED.first_failed_at
+                ELSE f.first_failed_at
+            END,
+            consecutive_failures = CASE
+                WHEN COALESCE((SELECT s.polled_at FROM station_samples s WHERE s.crs = f.crs)
+                              > f.last_failed_at, FALSE)
+                THEN 1
+                ELSE f.consecutive_failures + 1
+            END,
+            last_failed_at = EXCLUDED.last_failed_at,
+            last_reason    = EXCLUDED.last_reason
+        WHERE EXCLUDED.last_failed_at > f.last_failed_at
+        ";
+    Ok(sqlx::query(sql)
+        .bind(&crs)
+        .bind(&failed_at)
+        .bind(&reason)
+        .execute(conn)
+        .await?
+        .rows_affected())
+}
+
+/// [`record_sample_failure_on`] on a pool, for a caller without a
+/// transaction.
+pub async fn record_sample_failure(
+    pool: &PgPool,
+    failures: &[common::StationSampleFailure],
+) -> Result<u64> {
+    let mut conn = pool.acquire().await?;
+    Ok(record_sample_failure_on(&mut conn, failures).await?)
+}
+
+/// The current failed run of a station's LDBWS fetches: its latest failure,
+/// when it is newer than the station's latest sample (or the station has no
+/// sample).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StationFetchFailureState {
+    /// When the current run of failures began.
+    pub first_failed_at: DateTime<Utc>,
+    pub last_failed_at: DateTime<Utc>,
+    pub consecutive_failures: u32,
+    pub reason: common::StationFetchFailure,
+}
+
+/// What is known about the gaps in one station's board, read alongside the
+/// latest sample (DS-638). The departures stay with the existing sample
+/// readers; this adds the labels.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StationBoardGaps {
+    /// Upper-case CRS.
+    pub crs: String,
+    /// The latest good sample's `polled_at`, or `None` if the station never
+    /// had one.
+    pub polled_at: Option<DateTime<Utc>>,
+    /// The sample's `truncated_to`: `Some(n)` when it was fetched with a
+    /// reduced `numRows`, so it may be missing later services.
+    pub truncated_to: Option<u16>,
+    /// Set when the latest fetch after `polled_at` failed: the board shown
+    /// (if any) is the last good one and is going stale.
+    pub failure: Option<StationFetchFailureState>,
+}
+
+/// The gap labels for the given stations (any case), in one query, joining
+/// `station_samples` and `station_sample_failures`. A station with neither
+/// row is absent from the result; one with a sample, no failure and no
+/// truncation is returned with both `None`. A failure at or before the
+/// sample's `polled_at` is superseded and not reported.
+pub async fn station_board_gaps_on(
+    conn: &mut PgConnection,
+    crs: &[String],
+) -> sqlx::Result<Vec<StationBoardGaps>> {
+    if crs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let crs: Vec<String> = crs.iter().map(|c| normalize_code(c)).collect();
+    let rows: Vec<GapRow> = sqlx::query_as(
+        r"
+        SELECT COALESCE(s.crs, f.crs)::text, s.polled_at, s.truncated_to,
+               f.first_failed_at, f.last_failed_at, f.consecutive_failures, f.last_reason
+        FROM station_samples s
+        FULL JOIN station_sample_failures f ON f.crs = s.crs
+        WHERE COALESCE(s.crs, f.crs) = ANY($1::text[])
+        ORDER BY 1
+        ",
+    )
+    .bind(&crs)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(gaps_from_row).collect())
+}
+
+type GapRow = (
+    String,
+    Option<DateTime<Utc>>,
+    Option<i16>,
+    Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+    Option<i32>,
+    Option<String>,
+);
+
+fn gaps_from_row(
+    (crs, polled_at, truncated_to, first, last, count, reason): GapRow,
+) -> StationBoardGaps {
+    let failure = match (first, last, count, reason) {
+        (Some(first), Some(last), Some(count), Some(reason))
+            if polled_at.is_none_or(|polled| last > polled) =>
+        {
+            Some(StationFetchFailureState {
+                first_failed_at: first,
+                last_failed_at: last,
+                consecutive_failures: u32::try_from(count).unwrap_or(0).max(1),
+                reason: common::StationFetchFailure::from_word(&reason),
+            })
+        }
+        _ => None,
+    };
+    StationBoardGaps {
+        crs: crs.trim().to_string(),
+        polled_at,
+        truncated_to: truncated_to
+            .and_then(|n| u16::try_from(n).ok())
+            .filter(|n| *n > 0),
+        failure,
+    }
 }
 
 /// Upserts a batch of targeted boards for tracked trains' stops
@@ -951,6 +1126,39 @@ pub async fn upsert_full_coverage_line_stats_on(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failure_older_than_the_sample_is_superseded() {
+        use chrono::TimeZone;
+        let t = |m: u32| Utc.with_ymd_and_hms(2026, 11, 30, 20, m, 0).unwrap();
+        let row = |polled: Option<DateTime<Utc>>, last: DateTime<Utc>, trunc: Option<i16>| {
+            gaps_from_row((
+                "BDI".to_string(),
+                polled,
+                trunc,
+                Some(t(0)),
+                Some(last),
+                Some(3),
+                Some("rate_limited".to_string()),
+            ))
+        };
+        // Failed after the last good sample: current.
+        let gaps = row(Some(t(10)), t(20), None);
+        let f = gaps.failure.expect("current failure");
+        assert_eq!(
+            (f.consecutive_failures, f.reason),
+            (3, common::StationFetchFailure::RateLimited)
+        );
+        // A sample landed after (or at) the failure: superseded.
+        assert!(row(Some(t(30)), t(20), None).failure.is_none());
+        assert!(row(Some(t(20)), t(20), None).failure.is_none());
+        // Never sampled: any failure is current, and there is no polled_at.
+        let never = row(None, t(20), None);
+        assert!(never.failure.is_some() && never.polled_at.is_none());
+        // Truncation passes through; a stored 0 is not a row count.
+        assert_eq!(row(Some(t(10)), t(5), Some(5)).truncated_to, Some(5));
+        assert_eq!(row(Some(t(10)), t(5), Some(0)).truncated_to, None);
+    }
+
     use super::*;
 
     /// The values of the `pub const NAME: &str = "...";` items in
@@ -1539,5 +1747,140 @@ mod db_tests {
         assert_eq!(severity, "9");
 
         cleanup(pool.clone()).await;
+    }
+
+    fn gap_sample(crs: &str, polled_at: DateTime<Utc>, truncated_to: Option<u16>) -> StationSample {
+        StationSample {
+            crs: crs.to_string(),
+            polled_at,
+            departures: Vec::new(),
+            truncated_to,
+        }
+    }
+
+    fn gap_failure(crs: &str, failed_at: DateTime<Utc>) -> common::StationSampleFailure {
+        common::StationSampleFailure {
+            crs: crs.to_string(),
+            failed_at,
+            reason: common::StationFetchFailure::UpstreamError,
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `cargo test -p ds-store \
+                station_board_gaps -- --ignored --test-threads=1`"]
+    async fn station_board_gaps_label_truncation_and_failures_without_touching_the_sample() {
+        // The writer's tables: through the owner when set.
+        let pool = crate::test_support::schedule_fixture_pool(&test_pool().await).await;
+        sqlx::query("DELETE FROM station_samples WHERE crs = 'ZZ1'")
+            .execute(&pool)
+            .await
+            .expect("cleanup");
+        sqlx::query("DELETE FROM station_sample_failures WHERE crs = 'ZZ1'")
+            .execute(&pool)
+            .await
+            .expect("cleanup");
+        let t0 = Utc::now() - chrono::Duration::minutes(30);
+        let min = chrono::Duration::minutes;
+        let mut conn = pool.acquire().await.expect("conn");
+        let crs = vec!["zz1".to_string()];
+
+        // Unknown station: absent.
+        assert_eq!(
+            station_board_gaps_on(&mut conn, &crs).await.unwrap(),
+            Vec::new()
+        );
+
+        // A truncated sample is labelled; a later full one clears it.
+        upsert_station_samples_on(&mut conn, &[gap_sample("ZZ1", t0, Some(5))], None)
+            .await
+            .unwrap();
+        let g = station_board_gaps_on(&mut conn, &crs).await.unwrap();
+        assert_eq!(g.len(), 1);
+        assert_eq!((g[0].truncated_to, g[0].failure.clone()), (Some(5), None));
+        upsert_station_samples_on(&mut conn, &[gap_sample("ZZ1", t0 + min(1), None)], None)
+            .await
+            .unwrap();
+        assert_eq!(
+            station_board_gaps_on(&mut conn, &crs).await.unwrap()[0].truncated_to,
+            None
+        );
+
+        // Failures extend a run and leave the sample alone.
+        let polled = t0 + min(1);
+        assert_eq!(
+            record_sample_failure_on(&mut conn, &[gap_failure("zz1", t0 + min(5))])
+                .await
+                .unwrap(),
+            1
+        );
+        record_sample_failure_on(&mut conn, &[gap_failure("ZZ1", t0 + min(10))])
+            .await
+            .unwrap();
+        // Re-delivery and an older failure change nothing.
+        assert_eq!(
+            record_sample_failure_on(&mut conn, &[gap_failure("ZZ1", t0 + min(10))])
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            record_sample_failure_on(&mut conn, &[gap_failure("ZZ1", t0 + min(2))])
+                .await
+                .unwrap(),
+            0
+        );
+        let g = station_board_gaps_on(&mut conn, &crs).await.unwrap();
+        let f = g[0].failure.clone().expect("current failure");
+        assert_eq!(f.consecutive_failures, 2);
+        assert_eq!(f.reason, common::StationFetchFailure::UpstreamError);
+        assert_eq!(
+            g[0].polled_at.map(|p| p.timestamp_micros()),
+            Some(polled.timestamp_micros())
+        );
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM station_samples WHERE crs = 'ZZ1'")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+        assert_eq!(n, 1, "a failure never removes the last good board");
+
+        // A good sample supersedes the failure; the next failure restarts the run.
+        upsert_station_samples_on(&mut conn, &[gap_sample("ZZ1", t0 + min(15), None)], None)
+            .await
+            .unwrap();
+        assert!(
+            station_board_gaps_on(&mut conn, &crs).await.unwrap()[0]
+                .failure
+                .is_none()
+        );
+        record_sample_failure_on(&mut conn, &[gap_failure("ZZ1", t0 + min(20))])
+            .await
+            .unwrap();
+        let f = station_board_gaps_on(&mut conn, &crs).await.unwrap()[0]
+            .failure
+            .clone()
+            .expect("new run");
+        assert_eq!(f.consecutive_failures, 1);
+        assert_eq!(
+            f.first_failed_at.timestamp_micros(),
+            (t0 + min(20)).timestamp_micros()
+        );
+
+        // A station that never had a sample still reports its failure.
+        record_sample_failure_on(&mut conn, &[gap_failure("ZZ2", t0)])
+            .await
+            .unwrap();
+        let g = station_board_gaps_on(&mut conn, &["ZZ2".to_string()])
+            .await
+            .unwrap();
+        assert!(g[0].polled_at.is_none() && g[0].failure.is_some());
+
+        drop(conn);
+        for t in ["station_samples", "station_sample_failures"] {
+            sqlx::query(&format!("DELETE FROM {t} WHERE crs IN ('ZZ1', 'ZZ2')"))
+                .execute(&pool)
+                .await
+                .expect("cleanup");
+        }
     }
 }

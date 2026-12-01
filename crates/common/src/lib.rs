@@ -789,6 +789,53 @@ mod station_departure_board_fields_tests {
     }
 
     #[test]
+    fn a_sample_without_truncated_to_reads_as_a_full_board_and_omits_it_again() {
+        let sample: StationSample = serde_json::from_value(serde_json::json!({
+            "crs": "WAT",
+            "polled_at": "2026-11-29T10:00:00Z",
+            "departures": [],
+        }))
+        .unwrap();
+        assert_eq!(sample.truncated_to, None);
+        assert!(
+            serde_json::to_value(&sample)
+                .unwrap()
+                .get("truncated_to")
+                .is_none()
+        );
+        let cut: StationSample = serde_json::from_value(serde_json::json!({
+            "crs": "WAT",
+            "polled_at": "2026-11-29T10:00:00Z",
+            "departures": [],
+            "truncated_to": 5,
+        }))
+        .unwrap();
+        assert_eq!(cut.truncated_to, Some(5));
+        assert_eq!(serde_json::to_value(&cut).unwrap()["truncated_to"], 5);
+    }
+
+    #[test]
+    fn a_failure_reason_round_trips_and_an_unknown_word_is_other() {
+        for r in [
+            StationFetchFailure::Network,
+            StationFetchFailure::Timeout,
+            StationFetchFailure::RateLimited,
+            StationFetchFailure::UpstreamError,
+            StationFetchFailure::Other,
+        ] {
+            assert_eq!(StationFetchFailure::from_word(r.as_str()), r);
+            assert_eq!(serde_json::to_value(r).unwrap(), r.as_str());
+        }
+        let f: StationSampleFailure = serde_json::from_value(serde_json::json!({
+            "crs": "BDI",
+            "failed_at": "2026-11-30T20:00:00Z",
+            "reason": "a_future_word",
+        }))
+        .unwrap();
+        assert_eq!(f.reason, StationFetchFailure::Other);
+    }
+
+    #[test]
     fn an_unknown_mode_does_not_fail_the_whole_sample() {
         let mut v = minimal_departure();
         v["mode"] = serde_json::json!("hovercraft");
@@ -1444,7 +1491,75 @@ pub struct StationSample {
     pub crs: String,
     pub polled_at: DateTime<Utc>,
     pub departures: Vec<StationDeparture>,
+    /// The `numRows` the poller actually used when it retried a failed board
+    /// request with a smaller one (10, then 5, 2, 1) and stored that
+    /// truncated board: `departures` may then be missing later services.
+    /// `None` is a full board, and what an older poller (which never sends
+    /// the key) means. Stored in `station_samples.truncated_to` (DS-638).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated_to: Option<u16>,
 }
+
+/// Why a station's LDBWS board fetch failed, as the poller classifies it.
+/// The wire form is the snake-case word. A word an older reader does not
+/// know reads as [`StationFetchFailure::Other`], so adding a variant is
+/// additive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StationFetchFailure {
+    /// DNS, connect or TLS failure before any response.
+    Network,
+    /// No response within the poller's timeout.
+    Timeout,
+    /// The upstream's rate limit (HTTP 429 spike arrest).
+    RateLimited,
+    /// An upstream 5xx, after the poller's retries.
+    UpstreamError,
+    /// Anything else, and any word this version does not know.
+    #[serde(other)]
+    Other,
+}
+
+impl StationFetchFailure {
+    /// The stored and wire word (`station_sample_failures.last_reason`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Network => "network",
+            Self::Timeout => "timeout",
+            Self::RateLimited => "rate_limited",
+            Self::UpstreamError => "upstream_error",
+            Self::Other => "other",
+        }
+    }
+
+    /// Reads a stored word; an unknown one is [`Self::Other`].
+    pub fn from_word(word: &str) -> Self {
+        match word {
+            "network" => Self::Network,
+            "timeout" => Self::Timeout,
+            "rate_limited" => Self::RateLimited,
+            "upstream_error" => Self::UpstreamError,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// A station whose LDBWS board could not be fetched this visit, instead of
+/// the poller silently skipping it (DS-638). Applied to
+/// `station_sample_failures` by ingest-writer (schema
+/// `station-sample-failures/1`, on the station-samples stream); the last
+/// good `station_samples` row is left untouched. The next successful sample
+/// supersedes it (readers compare `failed_at` with the sample's
+/// `polled_at`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StationSampleFailure {
+    pub crs: String,
+    pub failed_at: DateTime<Utc>,
+    pub reason: StationFetchFailure,
+}
+
+/// The stream schema name of [`StationSampleFailure`] snapshots.
+pub const STATION_SAMPLE_FAILURES_SCHEMA: &str = "station-sample-failures";
 
 /// One targeted LDBWS board for a tracked train's own stop (pre-departure
 /// prediction phase 1, DS-127): the departures at `crs` in a narrow window

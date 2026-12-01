@@ -436,6 +436,10 @@ tables:
 
   # --- ingest: snapshots and feeds the producers write.
   station_samples: {class: ingest, grants: {api: S, writer: SIU, aggregator: SD, notifier: S}}
+  # The latest failed LDBWS fetch per station (DS-638; schema
+  # station-sample-failures/1): kept apart from station_samples so a failure
+  # never overwrites the last good board. At most one row per station, no prune.
+  station_sample_failures: {class: ingest, grants: {api: S, writer: SIU}}
   # Targeted boards for tracked trains' own stops (poller-ldbws's second
   # lane, schema tracked-stop-boards/1); the aggregator prunes old rows.
   tracked_stop_boards: {class: ingest, grants: {api: S, writer: SIU, aggregator: SD}}
