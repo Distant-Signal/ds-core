@@ -11,6 +11,8 @@
 //! - `markers`: the feed-ingest and reference-publish markers, and the
 //!   feed-ingest record's validation.
 //! - `population`: the per-line schedule population.
+//! - `digests`: per-date content digests that let a publish skip an
+//!   unchanged service date (DS-638, off by default).
 //! - `publish`: the network, destination and calling-point products and
 //!   the chunked diff-publish protocol.
 //! - [`services`]: the per-date `schedule_services` publish (plan 2a.2).
@@ -24,6 +26,7 @@
 //!   alerts read) and its run lock (`CronJob` phase 4, DS-241).
 
 pub mod associations;
+mod digests;
 mod markers;
 mod population;
 mod publish;
@@ -32,6 +35,12 @@ pub mod services;
 pub mod summaries;
 pub mod turnarounds;
 
+pub use digests::{
+    DIGEST_LEN, DateDigest, DateDigester, DatePublishOutcome, DigestRow, PUBLISHER_VERSION,
+    PublishOptions, PublishOutcome, PublishRow, RowEncoder, SCHEDULE_PUBLISH_DATES_METRIC,
+    clear_all_digests, clear_digest, clear_digests, digest_rows, load_digests,
+    load_digests_if_enabled, prune_digests_before, publish_date, store_digest,
+};
 pub use markers::{
     ScheduleFeedFile, ScheduleFeedIngestRequest, ScheduleFeedSource, insert_schedule_feed_ingest,
     insert_schedule_reference_publish, last_completed_schedule_reference_publish,
@@ -44,12 +53,17 @@ pub use population::{
     list_schedule_line_population_dates, upsert_schedule_line_population,
 };
 pub use publish::{
-    MAX_PUBLISH_ID_LEN, SCHEDULE_PUBLISH_ROWS_METRIC, SCHEDULE_PUBLISH_STAGED_MISMATCH_METRIC,
-    ScheduleCallingPointsFullRow, ScheduleDestinationDeparturesRow, ScheduleNetworkDeparturesRow,
-    SchedulePublishBusy, SchedulePublishPart,
-    finish_schedule_calling_points_full_publish_without_rows,
-    finish_schedule_destination_departures_publish_without_rows, is_statement_timeout,
+    MAX_PUBLISH_ID_LEN, PublishPartResult, SCHEDULE_PUBLISH_ROWS_METRIC,
+    SCHEDULE_PUBLISH_STAGED_MISMATCH_METRIC, ScheduleCallingPointsFullRow,
+    ScheduleDestinationDeparturesRow, ScheduleNetworkDeparturesRow, SchedulePublishBusy,
+    SchedulePublishPart, finish_schedule_calling_points_full_publish_without_rows,
+    finish_schedule_calling_points_full_publish_without_rows_with_digests,
+    finish_schedule_destination_departures_publish_without_rows,
+    finish_schedule_destination_departures_publish_without_rows_with_digests, is_statement_timeout,
     register_schedule_publish_metrics, upsert_schedule_calling_points_full,
-    upsert_schedule_calling_points_full_publish_part, upsert_schedule_destination_departures,
-    upsert_schedule_destination_departures_publish_part, upsert_schedule_network_departures,
+    upsert_schedule_calling_points_full_publish_part,
+    upsert_schedule_calling_points_full_publish_part_with_digests,
+    upsert_schedule_destination_departures, upsert_schedule_destination_departures_publish_part,
+    upsert_schedule_destination_departures_publish_part_with_digests,
+    upsert_schedule_network_departures,
 };
