@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.21.0 (2026-12-01)
+
+A minor: a breaking Rust API change on 0.x (DS-638), because `schedule_query::InterchangeData` gained the pub field `station_of_crs` and the struct is all-pub and not `non_exhaustive`, so a struct literal of it without `..Default::default()` no longer compiles. No migration, no grants or Redis ACL change.
+
+- Add station-group support to the planner's interchange layer (#149): `InterchangeData.station_of_crs: HashMap<String, String>` (member CRS to the group's public CRS, empty by default), the new `station_member_crs` and `station_links_from` in `schedule_query::interchange`, and `ds_store::station_groups::station_of_crs_from_groups`, which builds the map from `StationGroups`. `sibling_tiplocs`, `links_in_lookup_order`, `fixed_links_from(_where)` and `fixed_link_between(_where)` are group-aware only when the map is non-empty; with the default empty map they behave exactly as before.
+
+**Consumers**: every `InterchangeData {` literal must add `station_of_crs: HashMap::new()` (or `..Default::default()`) when it bumps to this release. Known ds-api sites: `crates/trip-planner/src` (`access.rs`, `options.rs`, `csa.rs`, `raptor.rs`, `reverse.rs`, `overlay.rs`), `crates/trip-planner/tests` (`operator_links`, `access_links`, `station_to_stop_ride`, `restricted_calls`, `differential` (3 literals), `change_extra`, `fixed_links_both_ways`, `bench_arrive_by`) and the test literals in `crates/api/src/data/trip_plan_live.rs`. ds-api fills the field from `StationGroups` via `station_of_crs_from_groups` behind its `TRIP_PLAN_STATION_GROUPS` flag (default false); `reverse.rs` also needs a change to use `station_links_from`. See docs/trip-planner-station-groups.md.
+
+**Migrations**: none new in v0.21.0. The production database is still on `ds-migrate` v0.19.0, so v0.20.0's Liverpool groups migration (`20261129140000`) and v0.20.1's label migration (`20261129150000`) are not applied yet; the next migrate pin arrives with them.
+
+**Grants**: none. `db-grants.yaml` and `postgres-grants.sql` are unchanged since v0.20.1, and the Redis ACL is unchanged.
+
 ## v0.20.1 (2026-12-01)
 
 A patch: one expand-only migration (DS-638) and an additive Rust API, no breaking change. `ds_store::station_groups::StationGroups` gains `label_of` and `from_labelled_rows`; `from_rows`, `from_csv`, `load`, `expand`, `same_station`, `group_of`, `is_group` and `groups` keep their signatures, and `StationGroups`' new field is private. `from_csv` accepts both the three-column and the four-column header, and the line catalogue validator accepts both. No grants or Redis ACL change.
