@@ -656,6 +656,9 @@ sequences:
 # Functions in schema public (extension members excluded), by signature.
 functions:
   "analyze_publish_keys(text)": {grants: [schedule_reference]}
+  # The final publish chunk truncates the emptied UNLOGGED key tables to
+  # return their index files to the OS (SECURITY DEFINER: no TRUNCATE grant).
+  "reclaim_publish_keys(text)": {grants: [schedule_reference]}
   # ds_store::transit::commit, after inserting a new transit_networks row:
   # Postgres 16 lets only the owner ANALYZE (MAINTAIN is 17+).
   "analyze_transit_networks()": {grants: [writer]}
