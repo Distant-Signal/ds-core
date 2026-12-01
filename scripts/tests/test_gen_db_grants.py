@@ -202,6 +202,7 @@ class DatabaseComparisonTest(unittest.TestCase):
             "function": {
                 "analyze_publish_keys(target text)",
                 "analyze_transit_networks()",
+                "reclaim_publish_keys(target text)",
             },
         }
 

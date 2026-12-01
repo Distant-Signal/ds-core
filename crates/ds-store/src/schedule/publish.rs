@@ -410,6 +410,10 @@ struct PublishKeysSql {
     /// `$2` = the publish's staged service dates.
     delete_missing: &'static str,
     drop_publish: &'static str,
+    /// `reclaim_publish_keys` (migration 20261201150000): truncates the
+    /// staging table, returning its dead index space to the OS, if no other
+    /// publish is using it. Best effort; see [`reclaim_publish_keys`].
+    reclaim: &'static str,
     /// This product's `pg_try_advisory_xact_lock` key, taken by every final
     /// chunk so at most one `delete_missing` per product runs at a time. See
     /// [`finish_publish_part`]. Must be unique across the codebase (no other
@@ -499,6 +503,7 @@ const DESTINATION_DEPARTURES_PUBLISH_KEYS_SQL: PublishKeysSql = PublishKeysSql {
                  AND k.train_uid = d.train_uid \
                  AND k.origin_crs = d.origin_crs)",
     drop_publish: "DELETE FROM schedule_destination_departures_publish_keys WHERE publish_id = $1",
+    reclaim: "SELECT reclaim_publish_keys('schedule_destination_departures_publish_keys')",
     // ASCII "sddpubfn" -- arbitrary, just distinct.
     final_lock_key: 0x7364_6470_7562_666e,
 };
@@ -520,6 +525,7 @@ const CALLING_POINTS_FULL_PUBLISH_KEYS_SQL: PublishKeysSql = PublishKeysSql {
                  AND k.uid = c.uid \
                  AND k.seq = c.seq)",
     drop_publish: "DELETE FROM schedule_calling_points_full_publish_keys WHERE publish_id = $1",
+    reclaim: "SELECT reclaim_publish_keys('schedule_calling_points_full_publish_keys')",
     // ASCII "scppubfn" -- arbitrary, just distinct.
     final_lock_key: 0x7363_7070_7562_666e,
 };
@@ -572,6 +578,39 @@ async fn finish_publish_part(
             .await?
             .deleted,
     )
+}
+
+/// Truncates the staging table once a final chunk has committed and emptied
+/// it, so the dead index entries of the publish's key churn go back to the OS
+/// (2026-12-01: 3.2 GB of `*_publish_keys_probe` index in empty tables).
+///
+/// Runs in its own short transaction AFTER the chunk's commit, not inside it:
+/// TRUNCATE's ACCESS EXCLUSIVE lock would otherwise be held to the chunk's
+/// COMMIT and make every other chunk touching the table wait for it. The SQL
+/// function only truncates when it gets the lock without waiting and no key
+/// of any publish is left, so it never touches a publish in flight and never
+/// blocks one; the tables are UNLOGGED scratch. Best effort: any failure
+/// (the function missing before the migration ran, a timeout) is logged and
+/// ignored, because reclaiming space must not fail a publish that has
+/// already committed.
+async fn reclaim_publish_keys(pool: &PgPool, sql: &PublishKeysSql) {
+    let outcome: Result<bool> = async {
+        let mut tx = pool.begin().await?;
+        ds_runtime::pg::set_local_statement_timeout(&mut tx, SCHEDULE_CHUNK_STATEMENT_TIMEOUT)
+            .await?;
+        let truncated: bool = sqlx::query_scalar(sql.reclaim).fetch_one(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(truncated)
+    }
+    .await;
+    match outcome {
+        Ok(truncated) => tracing::debug!(product = sql.product, truncated, "publish keys reclaim"),
+        Err(err) => tracing::warn!(
+            product = sql.product,
+            error = %err,
+            "could not reclaim the publish keys table's space; the publish is unaffected"
+        ),
+    }
 }
 
 /// What a final chunk's [`finish_publish_part_declaring`] did.
@@ -763,6 +802,9 @@ async fn finish_publish_without_rows(
     )
     .await?;
     tx.commit().await?;
+    if part.final_total_rows.is_some() {
+        reclaim_publish_keys(pool, sql).await;
+    }
     Ok(PublishPartResult {
         written: 0,
         deleted: finished.deleted,
@@ -1092,6 +1134,9 @@ pub async fn upsert_schedule_destination_departures_publish_part_with_digests(
     .await?;
 
     tx.commit().await?;
+    if part.final_total_rows.is_some() {
+        reclaim_publish_keys(pool, sql).await;
+    }
     count_publish_rows(sql.product, rows.len(), result.rows_affected());
     if part.final_total_rows.is_some() {
         tracing::debug!(
@@ -1389,6 +1434,9 @@ pub async fn upsert_schedule_calling_points_full_publish_part_with_digests(
     .await?;
 
     tx.commit().await?;
+    if part.final_total_rows.is_some() {
+        reclaim_publish_keys(pool, sql).await;
+    }
     count_publish_rows(sql.product, rows.len(), result.rows_affected());
     if part.final_total_rows.is_some() {
         tracing::debug!(
@@ -2907,6 +2955,130 @@ mod schedule_publish_diff_tests {
             .await
             .expect("show statement_timeout");
         assert_eq!(timeout, "0");
+
+        clear_dates(&pool, &[date]).await;
+    }
+
+    async fn relation_bytes(pool: &PgPool, relation: &str) -> i64 {
+        sqlx::query_scalar("SELECT pg_relation_size($1::regclass)")
+            .bind(relation)
+            .fetch_one(pool)
+            .await
+            .expect("pg_relation_size")
+    }
+
+    /// DS-638: a complete publish leaves its key tables empty AND their
+    /// probe indexes at the size of an empty btree (one metapage), where a
+    /// plain DELETE leaves the dead entries' pages behind (2026-12-01: 3.2 GB
+    /// of index in empty tables). `reclaim_publish_keys` refuses while another
+    /// publish holds the table or has keys in it.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                schedule_publish_diff -- --ignored --test-threads=1`"]
+    async fn a_finished_publish_returns_its_key_index_space() {
+        const ROWS: u32 = 6_000;
+        const EMPTY_BTREE_BYTES: i64 = 8192;
+        let pool = test_pool().await;
+        let date = fixture_date(23);
+        clear_dates(&pool, &[date]).await;
+        for table in [
+            "schedule_destination_departures_publish_keys",
+            "schedule_calling_points_full_publish_keys",
+        ] {
+            sqlx::query(&format!("DELETE FROM {table}"))
+                .execute(&pool)
+                .await
+                .expect("empty the staging table");
+        }
+        let departures: Vec<_> = (0..ROWS)
+            .map(|i| departure(date, &format!("R{i:05}"), time(8, 0), None))
+            .collect();
+        let calling_points: Vec<_> = (0..ROWS)
+            .map(|i| calling_point(date, &format!("R{i:05}"), 1, None))
+            .collect();
+        upsert_schedule_destination_departures(&pool, &departures)
+            .await
+            .expect("publish departures");
+        upsert_schedule_calling_points_full(&pool, &calling_points)
+            .await
+            .expect("publish calling points");
+        assert_eq!(departure_tuples(&pool, date).await.len(), ROWS as usize);
+
+        for (table, index) in [
+            (
+                "schedule_destination_departures_publish_keys",
+                "schedule_destination_departures_publish_keys_probe",
+            ),
+            (
+                "schedule_calling_points_full_publish_keys",
+                "schedule_calling_points_full_publish_keys_probe",
+            ),
+        ] {
+            let rows: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+                .fetch_one(&pool)
+                .await
+                .expect("count keys");
+            assert_eq!(rows, 0, "{table} must be empty after a publish");
+            assert_eq!(relation_bytes(&pool, table).await, 0, "{table} heap");
+            assert!(
+                relation_bytes(&pool, index).await <= EMPTY_BTREE_BYTES,
+                "{index} kept the publish's dead index pages: {} bytes",
+                relation_bytes(&pool, index).await
+            );
+        }
+
+        // Churn without the reclaim leaves the index grown; the function
+        // then gives it back, but not while keys of a publish remain or a
+        // transaction is writing the table.
+        let table = "schedule_destination_departures_publish_keys";
+        let index = "schedule_destination_departures_publish_keys_probe";
+        let mut tx = pool.begin().await.expect("begin");
+        stage_departure_keys(&mut tx, "reclaim-other", &departures[..3000]).await;
+        tx.commit().await.expect("commit keys");
+        let grown = relation_bytes(&pool, index).await;
+        assert!(grown > EMPTY_BTREE_BYTES, "{grown}");
+
+        let truncated: bool =
+            sqlx::query_scalar(&format!("SELECT reclaim_publish_keys('{table}')"))
+                .fetch_one(&pool)
+                .await
+                .expect("reclaim with keys left");
+        assert!(!truncated, "another publish's keys must be kept");
+        assert_eq!(relation_bytes(&pool, index).await, grown);
+
+        sqlx::query(&format!("DELETE FROM {table}"))
+            .execute(&pool)
+            .await
+            .expect("delete keys");
+        let mut writer = pool.begin().await.expect("begin writer");
+        stage_departure_keys(&mut writer, "reclaim-writer", &departures[..1]).await;
+        let truncated: bool =
+            sqlx::query_scalar(&format!("SELECT reclaim_publish_keys('{table}')"))
+                .fetch_one(&pool)
+                .await
+                .expect("reclaim against an open writer");
+        assert!(!truncated, "must not wait for or truncate under a writer");
+        writer.rollback().await.expect("rollback writer");
+
+        let truncated: bool =
+            sqlx::query_scalar(&format!("SELECT reclaim_publish_keys('{table}')"))
+                .fetch_one(&pool)
+                .await
+                .expect("reclaim an empty table");
+        assert!(truncated);
+        assert!(relation_bytes(&pool, index).await <= EMPTY_BTREE_BYTES);
+
+        let err = sqlx::query("SELECT reclaim_publish_keys('users')")
+            .execute(&pool)
+            .await
+            .expect_err("reclaim_publish_keys must refuse any other table");
+        assert_eq!(
+            err.as_database_error()
+                .and_then(sqlx::error::DatabaseError::code)
+                .as_deref(),
+            Some("22023"),
+            "{err}"
+        );
 
         clear_dates(&pool, &[date]).await;
     }
