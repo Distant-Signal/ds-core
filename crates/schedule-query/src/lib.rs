@@ -98,6 +98,7 @@ pub use interchange::{
     ChangeTime, FixedLink, InterchangeData, LinkWindow, ModalChangeBuffer, fixed_link_between,
     fixed_link_between_where, fixed_links_between, fixed_links_from, fixed_links_from_where,
     index_fixed_links_both_ways, links_in_lookup_order, minimum_change_time, sibling_tiplocs,
+    station_links_from, station_member_crs,
 };
 pub use line_membership::{
     DayTrains, LineDue, LineMembers, LineScope, Membership, MembershipLine, RunDirection, classify,
