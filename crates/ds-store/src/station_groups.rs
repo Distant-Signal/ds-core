@@ -31,6 +31,13 @@
 //!
 //! Reads `station_crs_groups` (db-grants.yaml: `api`, `notifier`, and
 //! `writer` through `read_shared`).
+//!
+//! # The trip planner
+//!
+//! [`station_of_crs_from_groups`] turns the groups into
+//! `schedule_query::InterchangeData::station_of_crs`, which makes the planner
+//! treat a group's members as one station for changes and fixed links (see
+//! `schedule_query::station_links_from`; docs/trip-planner-station-groups.md).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -239,12 +246,55 @@ impl StationGroups {
     }
 }
 
+/// Member CRS -> public CRS for every grouped CRS (the public CRS maps to
+/// itself): [`schedule_query::InterchangeData::station_of_crs`], which turns
+/// the trip planner's station grouping on. An empty `groups` gives an empty
+/// map, which leaves the planner as it is without grouping.
+///
+/// ```ignore
+/// interchange.station_of_crs = station_of_crs_from_groups(&groups);
+/// ```
+pub fn station_of_crs_from_groups(groups: &StationGroups) -> HashMap<String, String> {
+    groups
+        .groups()
+        .flat_map(|group| {
+            groups
+                .expand(group)
+                .into_iter()
+                .map(move |member| (member, group.to_owned()))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn seeded() -> StationGroups {
         StationGroups::from_csv(STATION_CRS_GROUPS_CSV).unwrap()
+    }
+
+    #[test]
+    fn the_planner_map_names_every_member_and_the_public_crs() {
+        let g = seeded();
+        let map = station_of_crs_from_groups(&g);
+        for member in ["STP", "SPL", "SPX"] {
+            assert_eq!(map[member], "STP");
+        }
+        assert_eq!(map["PDX"], "PAD");
+        assert!(!map.contains_key("KGX"));
+        let members: usize = g.groups().map(|group| g.expand(group).len()).sum();
+        assert_eq!(map.len(), members);
+        assert!(station_of_crs_from_groups(&StationGroups::default()).is_empty());
+        // The planner reads it: St Pancras' three CRS codes are one station.
+        let data = schedule_query::InterchangeData {
+            station_of_crs: map,
+            ..Default::default()
+        };
+        assert_eq!(
+            schedule_query::station_member_crs(&data, "SPX"),
+            ["SPL", "SPX", "STP"]
+        );
     }
 
     #[test]

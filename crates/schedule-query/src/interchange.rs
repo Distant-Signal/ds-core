@@ -17,6 +17,32 @@
 //! never a literal duration -- see [`minimum_change_time`]'s own doc
 //! comment for the full reasoning that project's own Task 1 investigation
 //! established and this app inherits unchanged.
+//!
+//! # Station groups (DS-638)
+//!
+//! One CRS is one station here, so a change between St Pancras' main-line
+//! (`STP`), Thameslink (`SPL`) and international (`SPX`) platforms, three CRS
+//! codes, is not modelled. Filling [`InterchangeData::station_of_crs`]
+//! (member CRS -> public CRS, from `ds_store::station_groups::station_of_crs_from_groups`)
+//! treats a group as one station:
+//!
+//! - [`sibling_tiplocs`] covers every member's TIPLOCs, so a change is
+//!   offered between them at the boarded TIPLOC's own change time
+//!   ([`minimum_change_time`]: 15 minutes at `STPX` and `STPXBOX`, 35 at
+//!   `STPANCI`; the other side's time is not charged);
+//! - [`station_links_from`] (and so [`links_in_lookup_order`],
+//!   [`fixed_links_from`], [`fixed_links_from_where`], [`fixed_link_between`]
+//!   and [`fixed_link_between_where`]) unions the members' links and drops
+//!   those inside the group (`SPX` -> `STP` walk), which the change time
+//!   already covers;
+//! - [`station_member_crs`] lists a group's CRS codes for a caller.
+//!
+//! Empty (the default), nothing changes. Destinations stay exact: a link's
+//! `to_crs` resolves through `crs_to_tiplocs` as before, and a caller's avoid
+//! or narrow rules (which member a search starts at) are its own.
+//! [`fixed_links_between`] and [`InterchangeData::fixed_links_from_crs`]
+//! stay per CRS: a caller that indexes links by destination (a reverse
+//! search) should build that index from [`station_links_from`].
 
 use std::collections::HashMap;
 
@@ -48,6 +74,13 @@ pub struct InterchangeData {
     /// The extra change time owed when changing to or from a bus or ferry
     /// (see [`ModalChangeBuffer`]). Empty (no extra time) by default.
     pub modal_change: ModalChangeBuffer,
+    /// Station grouping: member CRS -> the group's public CRS (`SPL` and
+    /// `SPX` -> `STP`), every member of a group, the public CRS included,
+    /// as a key. Empty by default, which leaves every lookup in this module
+    /// exactly as it was; see [`station_member_crs`] for what a non-empty
+    /// map changes. `ds_store::station_groups::station_of_crs_from_groups`
+    /// builds it from the `station_crs_groups` table (DS-638).
+    pub station_of_crs: HashMap<String, String>,
 }
 
 /// The extra minimum change time a change costs on a bus or ferry side:
@@ -229,7 +262,10 @@ pub fn fixed_links_between<'a>(
 }
 
 /// The link [`fixed_links_from`] would take from `from_crs` to `to_crs` at
-/// `date`/`time_min`: the shortest one valid then, or `None`.
+/// `date`/`time_min`: the shortest one valid then, or `None`. Station-group
+/// aware like [`station_links_from`]: when `from_crs` is in a group, the
+/// links considered are the whole group's (those leaving the group), and
+/// `to_crs` is still matched exactly.
 #[expect(
     clippy::similar_names,
     reason = "the similar names are distinct domain terms"
@@ -262,6 +298,12 @@ pub fn fixed_link_between_where<'a>(
 ) -> Option<&'a FixedLink> {
     let clock = hhmm_bytes(clock_minutes(time_min));
     let day = day_index_at(date, time_min);
+    if data.station_of_crs.contains_key(from_crs) {
+        return station_links_from(data, from_crs)
+            .into_iter()
+            .filter(|link| link.to_crs == to_crs && allow(link) && applies(link, day, clock))
+            .min_by(|a, b| lookup_key(a).cmp(&lookup_key(b)));
+    }
     fixed_links_between(data, from_crs, to_crs)
         .filter(|link| allow(link) && applies(link, day, clock))
         .min_by(|a, b| lookup_key(a).cmp(&lookup_key(b)))
@@ -333,12 +375,20 @@ pub fn minimum_change_time(data: &InterchangeData, tiploc: &str) -> ChangeTime {
 /// `tiploc` is normalized (via [`crate::normalize_tiploc`]) before the
 /// lookup, for the same defense-in-depth reason [`minimum_change_time`]
 /// normalizes -- `tiploc_to_crs` is keyed on the bare form.
+///
+/// With [`InterchangeData::station_of_crs`] non-empty and `tiploc`'s CRS in
+/// a group, the siblings also include every TIPLOC of the group's other
+/// member CRS codes (St Pancras: `STPXBOX` of `SPL` and `STPANCI` of `SPX`
+/// are siblings of `STPX` of `STP`), after the own-CRS siblings, in member
+/// CRS order. The change time stays the boarded TIPLOC's own
+/// ([`minimum_change_time`]), as for any sibling.
 pub fn sibling_tiplocs<'a>(data: &'a InterchangeData, tiploc: &str) -> Vec<&'a str> {
     let tiploc = crate::normalize_tiploc(tiploc);
     let Some(crs) = data.tiploc_to_crs.get(tiploc) else {
         return Vec::new();
     };
-    data.crs_to_tiplocs
+    let mut siblings: Vec<&'a str> = data
+        .crs_to_tiplocs
         .get(crs)
         .map(|tiplocs| {
             tiplocs
@@ -347,7 +397,77 @@ pub fn sibling_tiplocs<'a>(data: &'a InterchangeData, tiploc: &str) -> Vec<&'a s
                 .map(String::as_str)
                 .collect()
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if data.station_of_crs.contains_key(crs.as_str()) {
+        for member in station_member_crs(data, crs) {
+            if member == crs.as_str() {
+                continue;
+            }
+            if let Some(tiplocs) = data.crs_to_tiplocs.get(member) {
+                siblings.extend(
+                    tiplocs
+                        .iter()
+                        .filter(|candidate| candidate.as_str() != tiploc)
+                        .map(String::as_str),
+                );
+            }
+        }
+    }
+    siblings
+}
+
+/// Every CRS of the station group `crs` belongs to, `crs` included, sorted
+/// (`STP`, `SPL` and `SPX` all give `[SPL, SPX, STP]`), so membership is
+/// symmetric. Just `[crs]` when `crs` is in no group or
+/// [`InterchangeData::station_of_crs`] is empty. A caller resolving a
+/// station's TIPLOCs for an origin or destination uses it with
+/// `crs_to_tiplocs`.
+pub fn station_member_crs<'a>(data: &'a InterchangeData, crs: &'a str) -> Vec<&'a str> {
+    let Some(station) = data.station_of_crs.get(crs) else {
+        return vec![crs];
+    };
+    let mut members: Vec<&str> = data
+        .station_of_crs
+        .iter()
+        .filter(|(_, group)| *group == station)
+        .map(|(member, _)| member.as_str())
+        .collect();
+    members.push(station.as_str());
+    members.sort_unstable();
+    members.dedup();
+    members
+}
+
+/// The fixed links usable from `crs`'s whole station: the union of the
+/// links of every CRS in its group ([`station_member_crs`]), in
+/// [`fixed_links_from`]'s lookup order with exact duplicates dropped, minus
+/// the links INSIDE the group (one whose `to_crs` is a member of the same
+/// group, such as `SPX` -> `STP` by `WALK`): the boarding TIPLOC's minimum
+/// change time already covers a change within the station, so keeping them
+/// would count it twice. Links to other stations are kept as they are, each
+/// at its own minutes; the lookups pick the shortest valid link per
+/// destination.
+///
+/// For a `crs` in no group, or with [`InterchangeData::station_of_crs`]
+/// empty, this is exactly [`links_in_lookup_order`]. Avoid and narrow rules
+/// (which member a search is limited to) stay the caller's.
+pub fn station_links_from<'a>(data: &'a InterchangeData, crs: &str) -> Vec<&'a FixedLink> {
+    let Some(station) = data.station_of_crs.get(crs) else {
+        return own_links_in_lookup_order(data, crs);
+    };
+    let mut links: Vec<&'a FixedLink> = Vec::new();
+    for member in station_member_crs(data, crs) {
+        if let Some(own) = data.fixed_links_from_crs.get(member) {
+            links.extend(own.iter().filter(|link| {
+                data.station_of_crs
+                    .get(link.to_crs.as_str())
+                    .is_none_or(|to_station| to_station != station)
+            }));
+        }
+    }
+    links.sort_by(|a, b| link_order(a, b));
+    links.dedup_by(|a, b| a == b);
+    links
 }
 
 /// Monday-first day-of-week index (0=Monday..6=Sunday) for `date` -- same
@@ -401,7 +521,16 @@ fn applies(link: &FixedLink, day: usize, clock: [u8; 4]) -> bool {
 /// sorted, if the index is not) once: for a search that expands the same
 /// stop's links many times and filters them with a [`LinkWindow`] each time
 /// (DS-225). Empty for a CRS with none.
+///
+/// Station-group aware: for a CRS in a group this is [`station_links_from`].
 pub fn links_in_lookup_order<'a>(data: &'a InterchangeData, from_crs: &str) -> Vec<&'a FixedLink> {
+    if data.station_of_crs.contains_key(from_crs) {
+        return station_links_from(data, from_crs);
+    }
+    own_links_in_lookup_order(data, from_crs)
+}
+
+fn own_links_in_lookup_order<'a>(data: &'a InterchangeData, from_crs: &str) -> Vec<&'a FixedLink> {
     let Some(candidates) = data.fixed_links_from_crs.get(from_crs) else {
         return Vec::new();
     };
@@ -496,6 +625,20 @@ pub fn fixed_links_from_where<'a>(
     let clock = hhmm_bytes(clock_minutes(time_min));
     let day = day_index_at(date, time_min);
 
+    // Station-group aware (see `station_links_from`); already in lookup order.
+    if data.station_of_crs.contains_key(from_crs) {
+        let mut result: Vec<&FixedLink> = Vec::new();
+        for link in station_links_from(data, from_crs) {
+            if allow(link)
+                && applies(link, day, clock)
+                && result.last().is_none_or(|last| last.to_crs != link.to_crs)
+            {
+                result.push(link);
+            }
+        }
+        return result;
+    }
+
     let Some(candidates) = data.fixed_links_from_crs.get(from_crs) else {
         return Vec::new();
     };
@@ -534,6 +677,7 @@ mod tests {
             tiploc_to_crs: HashMap::new(),
             crs_to_tiplocs: HashMap::new(),
             fixed_links_from_crs: HashMap::new(),
+            station_of_crs: HashMap::new(),
         }
     }
 
@@ -904,5 +1048,232 @@ mod tests {
         let links = fixed_links_from(&data, "EUS", monday(), 8 * 60);
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].minutes, 5);
+    }
+
+    fn mode_link(mode: &str, to_crs: &str, minutes: i32) -> FixedLink {
+        FixedLink {
+            mode: mode.to_string(),
+            ..link(to_crs, minutes, "0000", "2359", "1111111")
+        }
+    }
+
+    /// St Pancras as production has it: `STP` (main line, `STPX` and
+    /// `STPADOM`), `SPL` (Thameslink, `STPXBOX`) and `SPX` (international,
+    /// `STPANCI`, a 35 minute change), the one in-group link `SPX` -> `STP`
+    /// walk 1 (indexed both ways), `STP`'s Tube to King's Cross and `SPL`'s
+    /// own walk to it. Grouping off.
+    fn st_pancras() -> InterchangeData {
+        let tiplocs = [
+            ("STPX", "STP", 15),
+            ("STPADOM", "STP", 15),
+            ("STPXBOX", "SPL", 15),
+            ("STPANCI", "SPX", 35),
+        ];
+        let mut data = empty_data();
+        for (tiploc, crs, minutes) in tiplocs {
+            data.change_time_by_tiploc
+                .insert(tiploc.to_string(), minutes);
+            data.tiploc_to_crs
+                .insert(tiploc.to_string(), crs.to_string());
+            data.crs_to_tiplocs
+                .entry(crs.to_string())
+                .or_default()
+                .push(tiploc.to_string());
+        }
+        data.fixed_links_from_crs = index_fixed_links_both_ways([
+            ("SPX".to_string(), mode_link("WALK", "STP", 1)),
+            ("STP".to_string(), mode_link("TUBE", "KGX", 5)),
+            ("STP".to_string(), mode_link("TRANSFER", "KGX", 12)),
+            ("SPL".to_string(), mode_link("WALK", "KGX", 10)),
+        ]);
+        data
+    }
+
+    fn grouped(mut data: InterchangeData) -> InterchangeData {
+        for member in ["STP", "SPL", "SPX"] {
+            data.station_of_crs
+                .insert(member.to_string(), "STP".to_string());
+        }
+        data
+    }
+
+    fn sorted(mut v: Vec<&str>) -> Vec<&str> {
+        v.sort_unstable();
+        v
+    }
+
+    #[test]
+    fn an_empty_station_map_changes_nothing() {
+        let off = st_pancras();
+        assert!(off.station_of_crs.is_empty());
+        // Exactly the one-CRS behaviour: siblings only within a CRS ...
+        assert_eq!(sibling_tiplocs(&off, "STPX"), ["STPADOM"]);
+        assert_eq!(sibling_tiplocs(&off, "STPXBOX"), [] as [&str; 0]);
+        assert_eq!(sibling_tiplocs(&off, "STPANCI"), [] as [&str; 0]);
+        // ... each CRS's own links, the in-group walk included ...
+        let spx = fixed_link_between(&off, "SPX", "STP", monday(), 600).unwrap();
+        assert_eq!((spx.mode.as_str(), spx.minutes), ("WALK", 1));
+        assert!(
+            fixed_link_between(&off, "SPL", "KGX", monday(), 600).is_some_and(|l| l.minutes == 10)
+        );
+        assert!(fixed_link_between(&off, "SPX", "KGX", monday(), 600).is_none());
+        assert_eq!(
+            station_links_from(&off, "SPX"),
+            links_in_lookup_order(&off, "SPX")
+        );
+        assert_eq!(
+            station_links_from(&off, "SPX"),
+            off.fixed_links_from_crs["SPX"].iter().collect::<Vec<_>>()
+        );
+        // ... and a map naming only other CRS codes is the same for these.
+        let mut other = st_pancras();
+        other
+            .station_of_crs
+            .insert("PAD".to_string(), "PAD".to_string());
+        for tiploc in ["STPX", "STPADOM", "STPXBOX", "STPANCI", "NOPE"] {
+            assert_eq!(
+                sibling_tiplocs(&other, tiploc),
+                sibling_tiplocs(&off, tiploc)
+            );
+        }
+        for crs in ["STP", "SPL", "SPX", "KGX", "NOPE"] {
+            assert_eq!(
+                links_in_lookup_order(&other, crs),
+                links_in_lookup_order(&off, crs)
+            );
+            for minute in [0, 600, 1500] {
+                assert_eq!(
+                    fixed_links_from(&other, crs, monday(), minute),
+                    fixed_links_from(&off, crs, monday(), minute)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_group_makes_every_members_tiplocs_siblings_with_the_boarded_change_time() {
+        let data = grouped(st_pancras());
+        assert_eq!(
+            sibling_tiplocs(&data, "STPX"),
+            ["STPADOM", "STPXBOX", "STPANCI"]
+        );
+        assert_eq!(
+            sorted(sibling_tiplocs(&data, "STPXBOX")),
+            ["STPADOM", "STPANCI", "STPX"]
+        );
+        assert_eq!(
+            sorted(sibling_tiplocs(&data, "STPANCI")),
+            ["STPADOM", "STPX", "STPXBOX"]
+        );
+        // Main line to Thameslink: charged where it is boarded.
+        assert_eq!(
+            minimum_change_time(&data, "STPXBOX"),
+            ChangeTime::Finite(15)
+        );
+        assert_eq!(minimum_change_time(&data, "STPX"), ChangeTime::Finite(15));
+        // Boarding at the international platforms keeps its 35.
+        assert_eq!(
+            minimum_change_time(&data, "STPANCI"),
+            ChangeTime::Finite(35)
+        );
+        // The bus and ferry buffer is the caller's addition on top, inside a
+        // group as anywhere: 15 here, plus 5 for a bus boarded at STPXBOX.
+        let buffer = ModalChangeBuffer {
+            road_or_water_uids: ["BUS1".to_string()].into(),
+            minutes: 5,
+        };
+        assert_eq!(buffer.extra_for("BUS1"), 5);
+        assert_eq!(buffer.extra_for("TRAIN"), 0);
+    }
+
+    #[test]
+    fn membership_is_symmetric_and_only_for_grouped_codes() {
+        let data = grouped(st_pancras());
+        for crs in ["STP", "SPL", "SPX"] {
+            assert_eq!(station_member_crs(&data, crs), ["SPL", "SPX", "STP"]);
+        }
+        assert_eq!(station_member_crs(&data, "KGX"), ["KGX"]);
+        assert_eq!(station_member_crs(&st_pancras(), "SPL"), ["SPL"]);
+    }
+
+    #[test]
+    fn a_member_finds_the_groups_links_and_drops_those_inside_it() {
+        let data = grouped(st_pancras());
+        // SPL has only its own walk to KGX; the group's Tube (5) is shorter.
+        let link = fixed_link_between(&data, "SPL", "KGX", monday(), 600).unwrap();
+        assert_eq!((link.mode.as_str(), link.minutes), ("TUBE", 5));
+        let link = fixed_link_between(&data, "SPX", "KGX", monday(), 600).unwrap();
+        assert_eq!((link.mode.as_str(), link.minutes), ("TUBE", 5));
+        // The walk between the members is not a link when grouped.
+        assert!(fixed_link_between(&data, "SPX", "STP", monday(), 600).is_none());
+        assert!(fixed_link_between(&data, "STP", "SPX", monday(), 600).is_none());
+        for crs in ["STP", "SPL", "SPX"] {
+            let links = station_links_from(&data, crs);
+            assert!(links.iter().all(|l| l.to_crs == "KGX"), "{crs}");
+            assert_eq!(links.len(), 3, "{crs}: tube, transfer, walk");
+            let picked = fixed_links_from(&data, crs, monday(), 600);
+            assert_eq!(picked.len(), 1, "{crs}");
+            assert_eq!(picked[0].minutes, 5, "{crs}");
+            assert_eq!(links_in_lookup_order(&data, crs), links, "{crs}");
+        }
+        // The links back from King's Cross are KGX's own, as before.
+        assert_eq!(
+            fixed_links_from(&data, "KGX", monday(), 600).len(),
+            fixed_links_from(&st_pancras(), "KGX", monday(), 600).len()
+        );
+        // The window still applies, and the where-filter is honoured.
+        let mut timed = grouped(st_pancras());
+        timed.fixed_links_from_crs.insert(
+            "SPL".to_string(),
+            vec![link_with("WALK", "KGX", 10, "0700", "0900")],
+        );
+        assert!(
+            fixed_link_between(&timed, "SPL", "KGX", monday(), 6 * 60)
+                .is_some_and(|l| l.mode == "TUBE")
+        );
+        let walk_only =
+            fixed_link_between_where(&timed, "SPL", "KGX", monday(), 8 * 60, FixedLink::is_walk);
+        assert_eq!(walk_only.map(|l| l.minutes), Some(10));
+        assert!(
+            fixed_link_between_where(&timed, "SPL", "KGX", monday(), 12 * 60, FixedLink::is_walk)
+                .is_none()
+        );
+    }
+
+    fn link_with(mode: &str, to_crs: &str, minutes: i32, from: &str, to: &str) -> FixedLink {
+        FixedLink {
+            mode: mode.to_string(),
+            ..link(to_crs, minutes, from, to, "1111111")
+        }
+    }
+
+    #[test]
+    fn missing_codes_do_not_panic() {
+        let data = grouped(st_pancras());
+        assert_eq!(sibling_tiplocs(&data, "NOPE"), [] as [&str; 0]);
+        assert_eq!(station_member_crs(&data, "NOPE"), ["NOPE"]);
+        assert_eq!(station_links_from(&data, "NOPE"), [] as [&FixedLink; 0]);
+        assert!(fixed_link_between(&data, "NOPE", "KGX", monday(), 600).is_none());
+        assert_eq!(
+            fixed_links_from(&data, "NOPE", monday(), 600),
+            [] as [&FixedLink; 0]
+        );
+        // A group member with no TIPLOCs or links of its own.
+        let mut sparse = empty_data();
+        sparse
+            .station_of_crs
+            .insert("AAA".to_string(), "AAA".to_string());
+        sparse
+            .station_of_crs
+            .insert("BBB".to_string(), "AAA".to_string());
+        sparse
+            .tiploc_to_crs
+            .insert("TPLA".to_string(), "AAA".to_string());
+        assert_eq!(sibling_tiplocs(&sparse, "TPLA"), [] as [&str; 0]);
+        assert_eq!(station_links_from(&sparse, "BBB"), [] as [&FixedLink; 0]);
+        assert_eq!(
+            fixed_links_from(&sparse, "AAA", monday(), 600),
+            [] as [&FixedLink; 0]
+        );
     }
 }
