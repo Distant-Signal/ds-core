@@ -199,15 +199,21 @@ PASSES: Mapping[str, tuple[Step, ...]] = {
             "api",
             skips=(
                 *SQLX_TEST_SKIPS,
+                "schedule::digests::",
                 "schedule::publish::",
                 "schedule::reference_signals::",
             ),
         ),
-        # schedule-reference's tables and its run signals (DS-241).
+        # schedule-reference's tables, its run signals (DS-241) and the publish
+        # digests (DS-638).
         per_service(
             "ds-store",
             "schedule_reference",
-            filters=("schedule::publish::", "schedule::reference_signals::"),
+            filters=(
+                "schedule::digests::",
+                "schedule::publish::",
+                "schedule::reference_signals::",
+            ),
         ),
     ),
     # test-postgres-roles.py --mode per-service --narrow

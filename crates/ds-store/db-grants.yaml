@@ -433,6 +433,11 @@ tables:
   # with the api's /private publish routes.
   schedule_calling_points_full_publish_keys: {class: internal, grants: {schedule_reference: SID}}
   schedule_destination_departures_publish_keys: {class: internal, grants: {schedule_reference: SID}}
+  # Per-date content digests of the schedule publish (DS-638): a skip-unchanged
+  # publish reads them (load_digests), its final chunk upserts one per date,
+  # clear_digest deletes one, and prune_digests_before drops expired dates.
+  # Logged, unlike the staging keys. Only schedule-reference touches it.
+  schedule_publish_digests: {class: internal, grants: {schedule_reference: SIUD}}
 
   # --- ingest: snapshots and feeds the producers write.
   station_samples: {class: ingest, grants: {api: S, writer: SIU, aggregator: SD, notifier: S}}

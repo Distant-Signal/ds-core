@@ -14,6 +14,7 @@ use anyhow::Result;
 use serde::Deserialize;
 use sqlx::PgPool;
 
+use super::digests::{DateDigest, store_covered_digests};
 use crate::freshness::{last_per_key, normalize_code};
 
 /// One `POST /private/schedule-network-departures` batch element --
@@ -559,13 +560,30 @@ async fn discard_superseded_publish_keys(
 ///
 /// Every statement from here on runs under [`PUBLISH_DELETE_STATEMENT_TIMEOUT`]
 /// (passed in as `statement_timeout` so tests can shorten it).
+#[cfg(test)]
 async fn finish_publish_part(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     sql: &PublishKeysSql,
     part: SchedulePublishPart<'_>,
     statement_timeout: std::time::Duration,
 ) -> Result<u64> {
-    finish_publish_part_declaring(tx, sql, part, statement_timeout, &[]).await
+    Ok(
+        finish_publish_part_declaring(tx, sql, part, statement_timeout, &[])
+            .await?
+            .deleted,
+    )
+}
+
+/// What a final chunk's [`finish_publish_part_declaring`] did.
+#[derive(Debug, Default)]
+struct FinishedPart {
+    /// Rows deleted (those of the publish's dates that it did not carry).
+    deleted: u64,
+    /// The service dates this publish completely covered: set only when the
+    /// staged key count matched the publisher's total (so the delete ran), and
+    /// empty for a non-final chunk or a mismatch. A date's digest is stored
+    /// only if it is in here.
+    covered_dates: Vec<chrono::NaiveDate>,
 }
 
 /// [`finish_publish_part`], for a publish that also declares its service
@@ -582,9 +600,9 @@ async fn finish_publish_part_declaring(
     part: SchedulePublishPart<'_>,
     statement_timeout: std::time::Duration,
     declared_dates: &[chrono::NaiveDate],
-) -> Result<u64> {
+) -> Result<FinishedPart> {
     let Some(expected) = part.final_total_rows else {
-        return Ok(0);
+        return Ok(FinishedPart::default());
     };
 
     // `SET` cannot take a bind parameter; this is our own integer.
@@ -614,7 +632,8 @@ async fn finish_publish_part_declaring(
         dates = declared_dates.to_vec();
     }
 
-    let deleted = if u64::try_from(staged).ok() == Some(expected) && !dates.is_empty() {
+    let complete = u64::try_from(staged).ok() == Some(expected) && !dates.is_empty();
+    let deleted = if complete {
         // Fresh statistics before the anti-join. Between publishes the
         // staging table is emptied, so whatever statistics autoanalyze last
         // left describe an OLDER publish: `publish_id = $1` is then a value
@@ -684,7 +703,27 @@ async fn finish_publish_part_declaring(
         .execute(&mut **tx)
         .await?;
 
-    Ok(deleted)
+    Ok(FinishedPart {
+        deleted,
+        covered_dates: if complete { dates } else { Vec::new() },
+    })
+}
+
+/// What one publish chunk did: the result of the `*_with_digests` part
+/// functions, which the plain ones reduce to rows written.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PublishPartResult {
+    /// Rows inserted or changed (unchanged rows are not counted).
+    pub written: u64,
+    /// Rows deleted: nonzero only on a final chunk, which deletes the rows of
+    /// the publish's dates that it did not carry.
+    pub deleted: u64,
+    /// Keys this chunk staged: one per incoming row.
+    pub keys_staged: u64,
+    /// The dates whose digest this chunk stored (see
+    /// [`super::digests`]): final chunk only, and only for a date the publish
+    /// completely covered.
+    pub digests_stored: Vec<chrono::NaiveDate>,
 }
 
 /// A final chunk that carries no rows -- only the end of a publish: its
@@ -698,15 +737,16 @@ async fn finish_publish_without_rows(
     sql: &PublishKeysSql,
     part: SchedulePublishPart<'_>,
     service_date: Option<chrono::NaiveDate>,
-) -> Result<u64> {
+    digests: &[(chrono::NaiveDate, DateDigest)],
+) -> Result<PublishPartResult> {
     if part.final_total_rows.is_none() {
-        return Ok(0);
+        return Ok(PublishPartResult::default());
     }
     let declared: Vec<chrono::NaiveDate> = service_date.into_iter().collect();
     let mut tx = pool.begin().await?;
     ds_runtime::pg::set_local_statement_timeout(&mut tx, SCHEDULE_CHUNK_STATEMENT_TIMEOUT).await?;
     discard_superseded_publish_keys(&mut tx, sql, part, &declared).await?;
-    let deleted = finish_publish_part_declaring(
+    let finished = finish_publish_part_declaring(
         &mut tx,
         sql,
         part,
@@ -714,8 +754,21 @@ async fn finish_publish_without_rows(
         &declared,
     )
     .await?;
+    let digests_stored = store_covered_digests(
+        &mut tx,
+        sql.product,
+        part.publish_id,
+        &finished.covered_dates,
+        digests,
+    )
+    .await?;
     tx.commit().await?;
-    Ok(deleted)
+    Ok(PublishPartResult {
+        written: 0,
+        deleted: finished.deleted,
+        keys_staged: 0,
+        digests_stored,
+    })
 }
 
 /// [`finish_publish_without_rows`] for `schedule_destination_departures`.
@@ -725,11 +778,33 @@ pub async fn finish_schedule_destination_departures_publish_without_rows(
     part: SchedulePublishPart<'_>,
     service_date: Option<chrono::NaiveDate>,
 ) -> Result<u64> {
+    Ok(
+        finish_schedule_destination_departures_publish_without_rows_with_digests(
+            pool,
+            part,
+            service_date,
+            &[],
+        )
+        .await?
+        .deleted,
+    )
+}
+
+/// [`finish_schedule_destination_departures_publish_without_rows`] that also
+/// stores `digests` (see [`super::digests`]) in the final chunk's transaction,
+/// for the dates the publish completely covered.
+pub async fn finish_schedule_destination_departures_publish_without_rows_with_digests(
+    pool: &PgPool,
+    part: SchedulePublishPart<'_>,
+    service_date: Option<chrono::NaiveDate>,
+    digests: &[(chrono::NaiveDate, DateDigest)],
+) -> Result<PublishPartResult> {
     finish_publish_without_rows(
         pool,
         &DESTINATION_DEPARTURES_PUBLISH_KEYS_SQL,
         part,
         service_date,
+        digests,
     )
     .await
 }
@@ -741,11 +816,32 @@ pub async fn finish_schedule_calling_points_full_publish_without_rows(
     part: SchedulePublishPart<'_>,
     service_date: Option<chrono::NaiveDate>,
 ) -> Result<u64> {
+    Ok(
+        finish_schedule_calling_points_full_publish_without_rows_with_digests(
+            pool,
+            part,
+            service_date,
+            &[],
+        )
+        .await?
+        .deleted,
+    )
+}
+
+/// [`finish_schedule_calling_points_full_publish_without_rows`] that also
+/// stores `digests`, as the destination-departures variant does.
+pub async fn finish_schedule_calling_points_full_publish_without_rows_with_digests(
+    pool: &PgPool,
+    part: SchedulePublishPart<'_>,
+    service_date: Option<chrono::NaiveDate>,
+    digests: &[(chrono::NaiveDate, DateDigest)],
+) -> Result<PublishPartResult> {
     finish_publish_without_rows(
         pool,
         &CALLING_POINTS_FULL_PUBLISH_KEYS_SQL,
         part,
         service_date,
+        digests,
     )
     .await
 }
@@ -804,6 +900,7 @@ pub fn register_schedule_publish_metrics() {
     for product in PUBLISH_ROWS_PRODUCTS {
         count_publish_rows(product, 0, 0);
     }
+    super::digests::register_digest_metrics();
 }
 
 /// One chunk of a diff-based `schedule_destination_departures` publish --
@@ -812,17 +909,36 @@ pub fn register_schedule_publish_metrics() {
 /// semantics (that function is exactly this one, called once as a first and
 /// final chunk). One transaction per call. An empty `rows` is a no-op (it
 /// neither stages nor finalizes). Returns rows inserted or changed.
-#[expect(
-    clippy::too_many_lines,
-    reason = "long but linear; splitting it would scatter its shared state across helpers"
-)]
 pub async fn upsert_schedule_destination_departures_publish_part(
     pool: &PgPool,
     rows: &[ScheduleDestinationDeparturesRow],
     part: SchedulePublishPart<'_>,
 ) -> Result<u64> {
+    Ok(
+        upsert_schedule_destination_departures_publish_part_with_digests(pool, rows, part, &[])
+            .await?
+            .written,
+    )
+}
+
+/// [`upsert_schedule_destination_departures_publish_part`] that also reports
+/// what the chunk did and, on the final chunk, stores `digests` (see
+/// [`super::digests`]) in the same transaction as the delete -- for the dates
+/// the publish completely covered only: a final chunk whose staged key count
+/// did not match stores none. An empty `rows` is a no-op (use the
+/// `finish_*_without_rows_with_digests` function for an empty final chunk).
+#[expect(
+    clippy::too_many_lines,
+    reason = "long but linear; splitting it would scatter its shared state across helpers"
+)]
+pub async fn upsert_schedule_destination_departures_publish_part_with_digests(
+    pool: &PgPool,
+    rows: &[ScheduleDestinationDeparturesRow],
+    part: SchedulePublishPart<'_>,
+    digests: &[(chrono::NaiveDate, DateDigest)],
+) -> Result<PublishPartResult> {
     if rows.is_empty() {
-        return Ok(0);
+        return Ok(PublishPartResult::default());
     }
 
     let service_dates: Vec<chrono::NaiveDate> = rows.iter().map(|r| r.service_date).collect();
@@ -963,7 +1079,17 @@ pub async fn upsert_schedule_destination_departures_publish_part(
     .execute(&mut *tx)
     .await?;
 
-    let deleted = finish_publish_part(&mut tx, sql, part, PUBLISH_DELETE_STATEMENT_TIMEOUT).await?;
+    let finished =
+        finish_publish_part_declaring(&mut tx, sql, part, PUBLISH_DELETE_STATEMENT_TIMEOUT, &[])
+            .await?;
+    let digests_stored = store_covered_digests(
+        &mut tx,
+        sql.product,
+        part.publish_id,
+        &finished.covered_dates,
+        digests,
+    )
+    .await?;
 
     tx.commit().await?;
     count_publish_rows(sql.product, rows.len(), result.rows_affected());
@@ -971,11 +1097,16 @@ pub async fn upsert_schedule_destination_departures_publish_part(
         tracing::debug!(
             publish_id = part.publish_id,
             upserted = result.rows_affected(),
-            deleted,
+            deleted = finished.deleted,
             "finished schedule_destination_departures publish"
         );
     }
-    Ok(result.rows_affected())
+    Ok(PublishPartResult {
+        written: result.rows_affected(),
+        deleted: finished.deleted,
+        keys_staged: rows.len() as u64,
+        digests_stored,
+    })
 }
 
 /// One `schedule_calling_points_full` row -- the literal, un-bucketed
@@ -1085,17 +1216,36 @@ pub async fn upsert_schedule_calling_points_full(
 /// (that function is exactly this one, called once as a first and final
 /// chunk). One transaction per call. An empty `rows` is a no-op. Returns
 /// rows inserted or changed.
-#[expect(
-    clippy::too_many_lines,
-    reason = "long but linear; splitting it would scatter its shared state across helpers"
-)]
 pub async fn upsert_schedule_calling_points_full_publish_part(
     pool: &PgPool,
     rows: &[ScheduleCallingPointsFullRow],
     part: SchedulePublishPart<'_>,
 ) -> Result<u64> {
+    Ok(
+        upsert_schedule_calling_points_full_publish_part_with_digests(pool, rows, part, &[])
+            .await?
+            .written,
+    )
+}
+
+/// [`upsert_schedule_calling_points_full_publish_part`] that also reports
+/// what the chunk did and, on the final chunk, stores `digests` (see
+/// [`super::digests`]) in the same transaction as the delete -- for the dates
+/// the publish completely covered only: a final chunk whose staged key count
+/// did not match stores none. An empty `rows` is a no-op (use the
+/// `finish_*_without_rows_with_digests` function for an empty final chunk).
+#[expect(
+    clippy::too_many_lines,
+    reason = "long but linear; splitting it would scatter its shared state across helpers"
+)]
+pub async fn upsert_schedule_calling_points_full_publish_part_with_digests(
+    pool: &PgPool,
+    rows: &[ScheduleCallingPointsFullRow],
+    part: SchedulePublishPart<'_>,
+    digests: &[(chrono::NaiveDate, DateDigest)],
+) -> Result<PublishPartResult> {
     if rows.is_empty() {
-        return Ok(0);
+        return Ok(PublishPartResult::default());
     }
 
     let service_dates: Vec<chrono::NaiveDate> = rows.iter().map(|r| r.service_date).collect();
@@ -1226,7 +1376,17 @@ pub async fn upsert_schedule_calling_points_full_publish_part(
     .execute(&mut *tx)
     .await?;
 
-    let deleted = finish_publish_part(&mut tx, sql, part, PUBLISH_DELETE_STATEMENT_TIMEOUT).await?;
+    let finished =
+        finish_publish_part_declaring(&mut tx, sql, part, PUBLISH_DELETE_STATEMENT_TIMEOUT, &[])
+            .await?;
+    let digests_stored = store_covered_digests(
+        &mut tx,
+        sql.product,
+        part.publish_id,
+        &finished.covered_dates,
+        digests,
+    )
+    .await?;
 
     tx.commit().await?;
     count_publish_rows(sql.product, rows.len(), result.rows_affected());
@@ -1234,11 +1394,16 @@ pub async fn upsert_schedule_calling_points_full_publish_part(
         tracing::debug!(
             publish_id = part.publish_id,
             upserted = result.rows_affected(),
-            deleted,
+            deleted = finished.deleted,
             "finished schedule_calling_points_full publish"
         );
     }
-    Ok(result.rows_affected())
+    Ok(PublishPartResult {
+        written: result.rows_affected(),
+        deleted: finished.deleted,
+        keys_staged: rows.len() as u64,
+        digests_stored,
+    })
 }
 
 /// The diff-based schedule publish (`SchedulePublishPart`,
