@@ -37,6 +37,22 @@
 //! * `application_name` `distant-signal-api-migrations`, so the migration
 //!   is identifiable in `pg_stat_activity`.
 //!
+//! # Retrying a lock timeout
+//!
+//! A migration's `SET LOCAL lock_timeout` makes its DDL fail with SQLSTATE
+//! 55P03 (`lock_not_available`) instead of queueing behind a busy table. On
+//! a loaded node that happens even when the table's writers are brief (the
+//! Deploy 42a hook failed once that way and the next helm retry, 15 minutes
+//! later, succeeded). A migration's transaction rolls back on that error and
+//! sqlx records nothing, so [`run`] retries the whole run: up to
+//! [`DEFAULT_LOCK_RETRY_ATTEMPTS`] attempts (`MIGRATION_LOCK_RETRY_ATTEMPTS`;
+//! 1 turns it off) with [`lock_retry_delay`]'s backoff (3s growing to 20s,
+//! about 84s of sleeping in all, jittered), each retry logged at WARN with the
+//! migration's version. ONLY 55P03 is retried ([`lock_timeout_version`]): a
+//! checksum mismatch, a syntax error or a statement timeout fails at once.
+//! The last attempt's error is returned unchanged, so a permanent lock still
+//! fails the hook loudly with the same text.
+//!
 //! # Healing a failed `CREATE INDEX CONCURRENTLY`
 //!
 //! A CIC that is killed or times out leaves an INVALID index behind, and
@@ -91,6 +107,49 @@ pub const DEFAULT_MIGRATION_STATEMENT_TIMEOUT: Duration = Duration::from_secs(24
 
 pub const MIGRATION_LOCK_TIMEOUT_ENV: &str = "MIGRATION_LOCK_TIMEOUT_SECS";
 pub const MIGRATION_STATEMENT_TIMEOUT_ENV: &str = "MIGRATION_STATEMENT_TIMEOUT_SECS";
+
+/// Attempts at the migration run when a migration fails with a lock timeout
+/// (the first try included). See the module docs, "Retrying a lock timeout".
+pub const DEFAULT_LOCK_RETRY_ATTEMPTS: u32 = 8;
+pub const MIGRATION_LOCK_RETRY_ATTEMPTS_ENV: &str = "MIGRATION_LOCK_RETRY_ATTEMPTS";
+
+/// SQLSTATE `lock_not_available`: what `lock_timeout` raises.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
+
+/// Seconds to sleep after the 1st, 2nd, ... failed attempt; the last entry
+/// repeats. Seven sleeps of the default eight attempts total 84s.
+const LOCK_RETRY_DELAYS_SECS: [u64; 6] = [3, 5, 8, 12, 16, 20];
+
+/// The base wait after `failed_attempts` (1-based) lock-timeout failures.
+pub fn lock_retry_delay(failed_attempts: u32) -> Duration {
+    let index = usize::try_from(failed_attempts.saturating_sub(1)).unwrap_or(usize::MAX);
+    let secs = LOCK_RETRY_DELAYS_SECS
+        .get(index)
+        .or_else(|| LOCK_RETRY_DELAYS_SECS.last())
+        .copied()
+        .unwrap_or_default();
+    Duration::from_secs(secs)
+}
+
+/// `delay` scaled by `factor`, clamped to 0.8..=1.2, so concurrent migrators
+/// do not retry in step.
+pub fn jittered(delay: Duration, factor: f64) -> Duration {
+    delay.mul_f64(factor.clamp(0.8, 1.2))
+}
+
+/// The migration version when `err` is a lock timeout (SQLSTATE 55P03) from
+/// executing a migration; `None` for every other error, which must not be
+/// retried. The version is `0` for a 55P03 outside a single migration (the
+/// bookkeeping queries).
+pub fn lock_timeout_version(err: &sqlx::migrate::MigrateError) -> Option<i64> {
+    use sqlx::migrate::MigrateError;
+    let (db, version) = match err {
+        MigrateError::ExecuteMigration(sqlx::Error::Database(db), version) => (db, *version),
+        MigrateError::Execute(sqlx::Error::Database(db)) => (db, 0),
+        _ => return None,
+    };
+    (db.code().as_deref() == Some(LOCK_NOT_AVAILABLE)).then_some(version)
+}
 
 /// Environment variable naming the migration connection's URL.
 pub const MIGRATION_DATABASE_URL_ENV: &str = "MIGRATION_DATABASE_URL";
@@ -147,6 +206,9 @@ pub fn migration_url<'a>(
 pub struct MigrationSettings {
     pub lock_timeout: Duration,
     pub statement_timeout: Duration,
+    /// Attempts at the run when a migration hits a lock timeout; 1 = no
+    /// retry.
+    pub lock_retry_attempts: u32,
 }
 
 impl Default for MigrationSettings {
@@ -154,6 +216,7 @@ impl Default for MigrationSettings {
         Self {
             lock_timeout: DEFAULT_MIGRATION_LOCK_TIMEOUT,
             statement_timeout: DEFAULT_MIGRATION_STATEMENT_TIMEOUT,
+            lock_retry_attempts: DEFAULT_LOCK_RETRY_ATTEMPTS,
         }
     }
 }
@@ -181,8 +244,22 @@ impl MigrationSettings {
         if let Some(value) = secs(MIGRATION_STATEMENT_TIMEOUT_ENV)? {
             settings.statement_timeout = value;
         }
+        if let Ok(raw) = std::env::var(MIGRATION_LOCK_RETRY_ATTEMPTS_ENV) {
+            settings.lock_retry_attempts = parse_lock_retry_attempts(&raw)?;
+        }
         Ok(settings)
     }
+}
+
+/// `MIGRATION_LOCK_RETRY_ATTEMPTS`: a whole number, at least 1 (0 reads as 1).
+fn parse_lock_retry_attempts(raw: &str) -> Result<u32> {
+    Ok(raw
+        .trim()
+        .parse::<u32>()
+        .with_context(|| {
+            format!("{MIGRATION_LOCK_RETRY_ATTEMPTS_ENV}={raw:?} is not a whole number")
+        })?
+        .max(1))
 }
 
 /// Opens the dedicated migration connection, takes [`MIGRATION_LOCK_KEY`],
@@ -218,7 +295,7 @@ pub async fn run(base: PgConnectOptions, settings: MigrationSettings) -> Result<
     .execute(&mut conn)
     .await?;
 
-    let result = migrate_locked(&mut conn).await;
+    let result = migrate_locked(&mut conn, settings.lock_retry_attempts).await;
 
     // Closing the session releases the advisory lock anyway; unlock
     // explicitly so a failure to close cleanly doesn't matter.
@@ -230,7 +307,7 @@ pub async fn run(base: PgConnectOptions, settings: MigrationSettings) -> Result<
     result
 }
 
-async fn migrate_locked(conn: &mut PgConnection) -> Result<()> {
+async fn migrate_locked(conn: &mut PgConnection, lock_retry_attempts: u32) -> Result<()> {
     match heal_invalid_indexes(conn).await {
         Ok(dropped) if !dropped.is_empty() => tracing::warn!(
             ?dropped,
@@ -245,11 +322,48 @@ async fn migrate_locked(conn: &mut PgConnection) -> Result<()> {
             "could not drop INVALID indexes before migrating; continuing"
         ),
     }
-    MIGRATOR
-        .run(&mut *conn)
-        .await
-        .context("running database migrations")?;
-    Ok(())
+    migrate_with_lock_retry(conn, &MIGRATOR, lock_retry_attempts, |failed| {
+        jittered(
+            lock_retry_delay(failed),
+            rand::Rng::gen_range(&mut rand::thread_rng(), 0.8..=1.2),
+        )
+    })
+    .await
+}
+
+/// Runs `migrator`, retrying the whole run after a lock timeout (and only
+/// that) up to `attempts` times in all, sleeping `delay(failed_attempts)`
+/// between tries. Each retry is logged at WARN. The final error is the last
+/// attempt's, with the same context a single run gives it.
+async fn migrate_with_lock_retry(
+    conn: &mut PgConnection,
+    migrator: &sqlx::migrate::Migrator,
+    attempts: u32,
+    delay: impl Fn(u32) -> Duration,
+) -> Result<()> {
+    let attempts = attempts.max(1);
+    let mut attempt = 1;
+    loop {
+        match migrator.run(&mut *conn).await {
+            Ok(()) => return Ok(()),
+            Err(err) => match lock_timeout_version(&err) {
+                Some(version) if attempt < attempts => {
+                    let wait = delay(attempt);
+                    tracing::warn!(
+                        version,
+                        attempt,
+                        attempts,
+                        wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX),
+                        error = %err,
+                        "migration hit a lock timeout; retrying the run"
+                    );
+                    tokio::time::sleep(wait).await;
+                    attempt += 1;
+                }
+                _ => return Err(anyhow::Error::new(err).context("running database migrations")),
+            },
+        }
+    }
 }
 
 /// Drops, with `DROP INDEX CONCURRENTLY`, every INVALID plain index in the
@@ -321,6 +435,215 @@ mod tests {
         // Kept at 240s (below the old 300s budget) by decision.
         assert_eq!(settings.statement_timeout, Duration::from_secs(240));
         assert!(settings.lock_timeout < settings.statement_timeout);
+    }
+
+    #[test]
+    fn lock_retry_backoff_grows_then_holds_and_fits_the_job_budget() {
+        let secs: Vec<u64> = (1..=9).map(|n| lock_retry_delay(n).as_secs()).collect();
+        assert_eq!(secs, [3, 5, 8, 12, 16, 20, 20, 20, 20]);
+        // A zero count (never produced by the loop) is the first delay.
+        assert_eq!(lock_retry_delay(0), Duration::from_secs(3));
+        // The default: 7 sleeps (84s, at most ~101s jittered), well under the
+        // migrate Job's deadline even with a lock_timeout wait per attempt.
+        let sleeps: Duration = (1..DEFAULT_LOCK_RETRY_ATTEMPTS)
+            .map(|n| jittered(lock_retry_delay(n), 1.2))
+            .sum();
+        assert!(
+            sleeps + DEFAULT_MIGRATION_LOCK_TIMEOUT * DEFAULT_LOCK_RETRY_ATTEMPTS
+                < Duration::from_secs(200)
+        );
+    }
+
+    #[test]
+    fn jitter_is_clamped_to_twenty_percent() {
+        let base = Duration::from_secs(10);
+        assert_eq!(jittered(base, 0.0), Duration::from_secs(8));
+        assert_eq!(jittered(base, 1.0), base);
+        assert_eq!(jittered(base, 9.0), Duration::from_secs(12));
+    }
+
+    #[test]
+    fn only_lock_not_available_from_a_migration_is_retryable() {
+        use sqlx::migrate::MigrateError;
+        // Not database errors: never retried.
+        assert_eq!(lock_timeout_version(&MigrateError::Dirty(7)), None);
+        assert_eq!(
+            lock_timeout_version(&MigrateError::VersionMismatch(7)),
+            None
+        );
+        assert_eq!(
+            lock_timeout_version(&MigrateError::ExecuteMigration(
+                sqlx::Error::PoolTimedOut,
+                7
+            )),
+            None
+        );
+        assert_eq!(
+            lock_timeout_version(&MigrateError::Execute(sqlx::Error::RowNotFound)),
+            None
+        );
+    }
+
+    #[test]
+    fn the_retry_attempts_setting_parses_and_never_goes_below_one() {
+        assert_eq!(parse_lock_retry_attempts("5").unwrap(), 5);
+        assert_eq!(parse_lock_retry_attempts(" 1 ").unwrap(), 1);
+        assert_eq!(parse_lock_retry_attempts("0").unwrap(), 1);
+        assert!(parse_lock_retry_attempts("many").is_err());
+        assert!(parse_lock_retry_attempts("").is_err());
+    }
+
+    /// A scratch schema (so the test's `_sqlx_migrations` is not the real
+    /// one) with a table `busy`, and `conn`'s `search_path` pointing at it.
+    async fn scratch_schema(conn: &mut PgConnection, schema: &str) {
+        for sql in [
+            format!("DROP SCHEMA IF EXISTS {schema} CASCADE"),
+            format!("CREATE SCHEMA {schema}"),
+            format!("CREATE TABLE {schema}.busy (id int)"),
+            format!("SET search_path = {schema}"),
+        ] {
+            sqlx::query(&sql)
+                .execute(&mut *conn)
+                .await
+                .expect("scratch schema");
+        }
+    }
+
+    fn one_migration(sql: &'static str) -> sqlx::migrate::Migrator {
+        sqlx::migrate::Migrator {
+            migrations: std::borrow::Cow::Owned(vec![sqlx::migrate::Migration::new(
+                1,
+                "retry_test".into(),
+                sqlx::migrate::MigrationType::Simple,
+                sql.into(),
+                false,
+            )]),
+            ..sqlx::migrate::Migrator::DEFAULT
+        }
+    }
+
+    const BUSY_ALTER: &str =
+        "SET LOCAL lock_timeout = '300ms'; ALTER TABLE busy ADD COLUMN IF NOT EXISTS c INT;";
+
+    /// Holds ACCESS EXCLUSIVE on `schema.busy` from a second connection
+    /// until `release` fires (or for `hold`).
+    async fn hold_busy_lock(schema: &str, hold: Duration) -> tokio::task::JoinHandle<()> {
+        let mut holder = connect().await;
+        sqlx::query("BEGIN")
+            .execute(&mut holder)
+            .await
+            .expect("begin");
+        sqlx::query(&format!(
+            "LOCK TABLE {schema}.busy IN ACCESS EXCLUSIVE MODE"
+        ))
+        .execute(&mut holder)
+        .await
+        .expect("lock");
+        tokio::spawn(async move {
+            tokio::time::sleep(hold).await;
+            sqlx::query("COMMIT")
+                .execute(&mut holder)
+                .await
+                .expect("release");
+        })
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                migrate::tests -- --ignored --test-threads=1`"]
+    async fn a_lock_timeout_is_retried_until_the_lock_frees() {
+        let mut conn = connect().await;
+        scratch_schema(&mut conn, "retry_lock_ok").await;
+        // Held ~1.2s: attempts 1..3 time out at 300ms, a later one succeeds.
+        let holder = hold_busy_lock("retry_lock_ok", Duration::from_millis(1200)).await;
+        let retries = std::sync::atomic::AtomicU32::new(0);
+        migrate_with_lock_retry(&mut conn, &one_migration(BUSY_ALTER), 8, |_| {
+            retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Duration::from_millis(150)
+        })
+        .await
+        .expect("a later attempt must succeed once the lock is released");
+        holder.await.unwrap();
+        let retried_count = retries.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(retried_count >= 1, "the first attempt must have timed out");
+        let has_column: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns \
+             WHERE table_schema = 'retry_lock_ok' AND table_name = 'busy' AND column_name = 'c')",
+        )
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+        assert!(has_column);
+        sqlx::query("SET search_path = public")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        sqlx::query("DROP SCHEMA retry_lock_ok CASCADE")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                migrate::tests -- --ignored --test-threads=1`"]
+    async fn a_permanent_lock_fails_with_the_lock_timeout_after_the_last_attempt() {
+        let mut conn = connect().await;
+        scratch_schema(&mut conn, "retry_lock_stuck").await;
+        let holder = hold_busy_lock("retry_lock_stuck", Duration::from_secs(5)).await;
+        let sleeps = std::sync::atomic::AtomicU32::new(0);
+        let err = migrate_with_lock_retry(&mut conn, &one_migration(BUSY_ALTER), 3, |_| {
+            sleeps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Duration::from_millis(50)
+        })
+        .await
+        .expect_err("the lock never frees");
+        assert_eq!(
+            sleeps.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "3 attempts, 2 sleeps"
+        );
+        let text = format!("{err:#}");
+        assert!(text.contains("running database migrations"), "{text}");
+        assert!(text.contains("lock timeout"), "{text}");
+        holder.await.unwrap();
+        sqlx::query("SET search_path = public")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        sqlx::query("DROP SCHEMA retry_lock_stuck CASCADE")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                migrate::tests -- --ignored --test-threads=1`"]
+    async fn other_migration_errors_are_not_retried() {
+        let mut conn = connect().await;
+        scratch_schema(&mut conn, "retry_lock_other").await;
+        let sleeps = std::sync::atomic::AtomicU32::new(0);
+        migrate_with_lock_retry(
+            &mut conn,
+            &one_migration("ALTER TABLE no_such_table ADD COLUMN c INT;"),
+            8,
+            |_| {
+                sleeps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Duration::from_millis(10)
+            },
+        )
+        .await
+        .expect_err("the table does not exist");
+        assert_eq!(sleeps.load(std::sync::atomic::Ordering::SeqCst), 0);
+        sqlx::query("SET search_path = public")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        sqlx::query("DROP SCHEMA retry_lock_other CASCADE")
+            .execute(&mut conn)
+            .await
+            .unwrap();
     }
 
     /// `MIGRATION_DATABASE_URL` when set and not blank, else
