@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.22.2 (2026-12-01)
+
+A patch (DS-638): one expand-only migration (a SQL function) and a grant of EXECUTE on it, no Rust API change, no Redis ACL change.
+
+- Truncate the emptied schedule publish key tables after a final chunk (#157): a publish stages hundreds of millions of keys in the two UNLOGGED `*_publish_keys` tables and deletes them again, and DELETE never shrinks a btree, so on 2026-12-01 the `*_publish_keys_probe` indexes grew the database by 3.2 GB while the tables held 0 rows. The new SECURITY DEFINER function `reclaim_publish_keys(text)` takes ACCESS EXCLUSIVE with NOWAIT and truncates the table only if no key of any publish is left (it returns false and touches nothing when a publish chunk holds the table or keys remain). `ds_store::schedule::publish` calls it in its own short transaction after each final chunk commits, best effort (a failure, such as the function not being migrated yet, only logs a warning). The one-off space already held by the two index files is not returned by this: truncate or REINDEX them once.
+
+**Consumers**: schedule-reference (ds-api) picks the behaviour up when ds-api bumps its ds-core tag; it works against a database that has not run the migration yet (warning only), and reclaims once `ds-migrate` v0.22.2 and the grants have been applied.
+
+**Migrations** (1, expand-only): `20261201150000_reclaim_publish_keys_function.sql`.
+
+**Grants**: `db-grants.yaml` and `postgres-grants.sql` change (the roles Job applies them): `reclaim_publish_keys(text)` EXECUTE for `schedule_reference`. No TRUNCATE privilege is granted to any role.
+
 ## v0.22.1 (2026-12-01)
 
 A patch: the migration runner retries a lock timeout (DS-638). No migration, grants or Redis ACL change, no Rust API change; `tests/migration_checksums.lock` is untouched and v0.22.0's migrations are byte-identical.
