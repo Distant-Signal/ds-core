@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.22.1 (2026-12-01)
+
+A patch: the migration runner retries a lock timeout (DS-638). No migration, grants or Redis ACL change, no Rust API change; `tests/migration_checksums.lock` is untouched and v0.22.0's migrations are byte-identical.
+
+- Retry the migration run when a migration hits a lock timeout (#154): a migration's `SET LOCAL lock_timeout` fails its DDL with SQLSTATE 55P03 when the table's lock cannot be had in time, which happens on a loaded node (Deploy 42a's migrate hook failed once that way and succeeded on the next helm retry). `ds_store::migrate::run` (so `ds-migrate run` and the api's startup migration) now retries the whole run, up to 8 attempts with a jittered 3s to 20s backoff (about 84s of sleeping in all), logging each retry at WARN with the migration version. Only 55P03 is retried: a checksum mismatch or any other error fails at once, and the last error is returned unchanged. `MIGRATION_LOCK_RETRY_ATTEMPTS` overrides the attempts (1 turns it off). A failed migration's transaction rolls back and sqlx records nothing, so a rerun is safe.
+- Drop the stale zip 8 osv ignores (#155)
+
+**Consumers**: nothing to change. This release exists so the ds-deploy `ds-migrate` pin can take the retry before v0.22.0's `20261201100000` (an `ALTER TABLE station_samples` under a 5s `lock_timeout`) runs; services may stay on their v0.22.0 labels.
+
 ## v0.22.0 (2026-12-01)
 
 A minor: two expand-only migrations (DS-638) and a breaking Rust API change on 0.x, because `common::StationSample` gained the pub field `truncated_to` and the struct is not `non_exhaustive`, so a struct literal of it without the field no longer compiles. #152's additions are not breaking: the existing publish functions keep their signatures, `PublishOptions` is `non_exhaustive` and off by default. Grants change: a new table `station_sample_failures`, read by the api and written by the ingest writer, and a new table `schedule_publish_digests` for schedule-reference. The Redis ACL is unchanged.
