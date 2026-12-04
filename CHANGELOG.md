@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.22.3 (2026-12-04)
+
+A patch (DS-638): a Rust behaviour change only, no API break, no migration, no grants or Redis ACL change; `tests/migration_checksums.lock` is untouched.
+
+- Index crs_aliases in the schedule match line index (#159): `ds_store::sweeps::schedule_matching::crs_to_line_ids` now also maps each line's `crs_aliases` keys (the timetable CRS) to the line, when the alias target is a station on the line, as line membership does. An untargeted pin at a platform-group member CRS (for example PDX, an alias of PAD) is therefore schedule-matched instead of staying pending until the TRUST paths resolve it. EBF, SDI and SPX have no alias on any line and are unchanged. The same PR updates the yanked pin-project-lite in Cargo.lock.
+
+**Consumers**: ds-api (synchronous match at pin creation) and ds-ingest (`ingest-writer`'s periodic sweep) pick this up by bumping their ds-core tag; ds-workers does not use the index.
+
 ## v0.22.2 (2026-12-01)
 
 A patch (DS-638): one expand-only migration (a SQL function) and a grant of EXECUTE on it, no Rust API change, no Redis ACL change.
