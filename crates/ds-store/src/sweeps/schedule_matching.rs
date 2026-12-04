@@ -59,6 +59,21 @@ pub fn crs_to_line_ids(lines: &[LineDefinition]) -> HashMap<String, Vec<String>>
                 ids.push(line.id.clone());
             }
         }
+        // A timetable (alias) CRS counts as the catalogue CRS it maps to,
+        // as line membership treats it (`crs_aliases` keys are the alias,
+        // values the catalogue CRS): a pin at a platform-group member such
+        // as PDX (alias of PAD) must reach the same lines as PAD. Only an
+        // alias whose target is on the line counts, as in membership.
+        for (alias, target) in &line.crs_aliases {
+            let target = target.to_uppercase();
+            if !line.stations.iter().any(|s| s.crs.to_uppercase() == target) {
+                continue;
+            }
+            let ids = index.entry(alias.to_uppercase()).or_default();
+            if !ids.contains(&line.id) {
+                ids.push(line.id.clone());
+            }
+        }
     }
     index
 }
@@ -1159,7 +1174,7 @@ mod tests {
         assert_eq!(json[2]["platform"], "9");
     }
 
-    fn line(id: &str, stations: Vec<(&str, Option<&str>)>) -> LineDefinition {
+    pub(super) fn line(id: &str, stations: Vec<(&str, Option<&str>)>) -> LineDefinition {
         LineDefinition {
             id: id.to_string(),
             name: id.to_string(),
@@ -1231,6 +1246,36 @@ mod tests {
         let index = crs_to_line_ids(&lines);
         assert_eq!(index.get("ZZA"), Some(&vec!["no-tiploc-line".to_string()]));
         assert_eq!(index.get("ZZB"), Some(&vec!["no-tiploc-line".to_string()]));
+    }
+
+    #[test]
+    fn an_alias_crs_maps_to_the_line_of_its_catalogue_crs() {
+        let mut elizabeth = line("elizabeth", vec![("PAD", None), ("LST", None)]);
+        elizabeth
+            .crs_aliases
+            .insert("pdx".to_string(), "PAD".to_string());
+        let plain = line("plain", vec![("EUS", None)]);
+        let index = crs_to_line_ids(&[elizabeth, plain]);
+        assert_eq!(index.get("PDX"), Some(&vec!["elizabeth".to_string()]));
+        assert_eq!(index.get("PAD"), Some(&vec!["elizabeth".to_string()]));
+        assert_eq!(index.get("EUS"), Some(&vec!["plain".to_string()]));
+        assert_eq!(index.len(), 4, "no other keys appear: {index:?}");
+    }
+
+    #[test]
+    fn an_alias_equal_to_a_station_crs_is_not_duplicated() {
+        let mut l = line("l", vec![("PAD", None), ("PDX", None)]);
+        l.crs_aliases.insert("PDX".to_string(), "PAD".to_string());
+        let index = crs_to_line_ids(&[l]);
+        assert_eq!(index.get("PDX"), Some(&vec!["l".to_string()]));
+    }
+
+    #[test]
+    fn an_alias_whose_target_is_not_on_the_line_is_ignored() {
+        let mut l = line("l", vec![("EUS", None)]);
+        l.crs_aliases.insert("PDX".to_string(), "PAD".to_string());
+        let index = crs_to_line_ids(&[l]);
+        assert!(!index.contains_key("PDX"), "{index:?}");
     }
 
     #[test]
@@ -2971,6 +3016,103 @@ mod db_tests {
             (
                 "DELETE FROM stanox_crs WHERE stanox = $1",
                 "TEST-DB2-39-STANOX",
+            ),
+        ] {
+            sqlx::query(sql)
+                .bind(bind)
+                .execute(&pool)
+                .await
+                .expect("cleanup");
+        }
+    }
+
+    /// A pin at a platform-group member CRS (PDX, an alias of PAD on the
+    /// line) is matched: the alias is in the index and the member's own
+    /// TIPLOC resolves through `stanox_crs`.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                run_schedule_match_sweep_matches_a_pin_at_an_alias_crs -- --ignored --test-threads=1`"]
+    async fn run_schedule_match_sweep_matches_a_pin_at_an_alias_crs() {
+        let pool = connect().await;
+        let user_id = "TEST-DB2-39-ALIAS";
+        let line_id = "test-db2-39-alias-line";
+        let uid = "Z39002";
+        cleanup_user(&pool, user_id).await;
+        seed_user(&pool, user_id).await;
+        let service_date = db_today(&pool).await + Duration::days(3);
+        sqlx::query(
+            "INSERT INTO stanox_crs (stanox, crs, tiploc, station_name, source_sequence) \
+             VALUES ('TEST-DB2-39-ALIAS-STANOX', 'PDX', 'PADTLL', 'TEST PADDINGTON', 1) \
+             ON CONFLICT (stanox) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .expect("seed stanox_crs");
+        sqlx::query(
+            "INSERT INTO schedule_line_population (line_id, service_date, population) \
+             VALUES ($1, $2, $3) \
+             ON CONFLICT (line_id, service_date) DO UPDATE SET population = EXCLUDED.population",
+        )
+        .bind(line_id)
+        .bind(service_date)
+        .bind(serde_json::json!([{
+            "uid": uid,
+            "calling_points": [{
+                "tiploc": "PADTLL",
+                "kind": "Origin",
+                "booked_arrival": null,
+                "booked_departure": "08:15",
+                "is_half_minute_arrival": false,
+                "is_half_minute_departure": false
+            }]
+        }]))
+        .execute(&pool)
+        .await
+        .expect("seed schedule_line_population");
+
+        let departure = london_to_utc(service_date.and_hms_opt(8, 15, 0).unwrap()).unwrap();
+        let pin = seed_backlog_candidate_pin(
+            &pool,
+            user_id,
+            service_date,
+            Some("PDX"),
+            Some(departure),
+            "pending",
+            None,
+        )
+        .await;
+
+        let mut def = tests::line(line_id, vec![("PAD", None)]);
+        def.crs_aliases.insert("PDX".to_string(), "PAD".to_string());
+        let index = crs_to_line_ids(&[def]);
+        let matched = run_schedule_match_sweep(&pool, &index)
+            .await
+            .expect("sweep");
+        assert_eq!(matched, 1);
+
+        let state: (String, Option<String>) = sqlx::query_as(
+            "SELECT ts.resolution_status, tr.train_uid FROM train_subscriptions ts \
+             LEFT JOIN trains tr ON tr.id = ts.trains_id WHERE ts.id = $1",
+        )
+        .bind(pin)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            state,
+            ("schedule_matched".to_string(), Some(uid.to_string()))
+        );
+
+        cleanup_user(&pool, user_id).await;
+        for (sql, bind) in [
+            ("DELETE FROM trains WHERE train_uid = $1", uid),
+            (
+                "DELETE FROM schedule_line_population WHERE line_id = $1",
+                line_id,
+            ),
+            (
+                "DELETE FROM stanox_crs WHERE stanox = $1",
+                "TEST-DB2-39-ALIAS-STANOX",
             ),
         ] {
             sqlx::query(sql)
