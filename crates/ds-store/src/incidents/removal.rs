@@ -66,6 +66,7 @@ use anyhow::Result;
 use sqlx::PgPool;
 
 use super::RowHeartbeat;
+use crate::freshness::record_ingest;
 
 /// Consecutive complete snapshots an incident must be missing from before
 /// it is marked removed (user decision 2026-10-06: 2).
@@ -79,6 +80,29 @@ pub const MISSES_TO_REMOVE: i16 = 2;
 /// next real poll does not. A poller configured to poll faster than this
 /// only gets every other poll counted: slower, never wrong.
 pub const MIN_INFERENCE_GAP_SECS: f64 = 120.0;
+
+/// How long a feed that lists nothing keeps the `incidents` freshness marker
+/// moving: while the last complete non-empty snapshot is at most this old, a
+/// complete empty snapshot (a whole, closed document, so a healthy poll of a
+/// feed with no current disruptions) records the marker. After that the
+/// marker stops, so a sustained empty feed, which cannot be told from an
+/// upstream that answers 200 with an empty list while broken, turns stale
+/// instead of passing as healthy. Two hours is the chart's
+/// `DistantSignalIncidentRemovalStalled` window (24 polls). With T0 the last
+/// non-empty snapshot: the marker stops at about T0 + 2 h,
+/// `DistantSignalIncidentRemovalStalled` fires at about T0 + 2 h 15 m (the
+/// window plus its `for: 15m`) and `DistantSignalIngestSourceStale{incidents}`
+/// at about T0 + 2 h 25 m (900 s of age, its `for` and the writer's read
+/// interval): within about 25 minutes of each other. A short empty stretch
+/// fires neither. With no previous complete snapshot (a fresh database) the
+/// marker is left alone.
+pub const EMPTY_FEED_FRESH_SECS: f64 = 7200.0;
+
+/// Whether a complete empty snapshot moves the `incidents` marker, given
+/// `previous` as `(size, seconds since the last complete non-empty snapshot)`.
+pub(crate) fn empty_snapshot_is_fresh(previous: Option<(i64, f64)>) -> bool {
+    previous.is_some_and(|(_, age_secs)| age_secs <= EMPTY_FEED_FRESH_SECS)
+}
 
 /// Suffix of `distant_signal_store_incident_removal_inference_total{outcome}`:
 /// one increment per incidents POST, labelled with [`Inference::label`].
@@ -271,6 +295,22 @@ pub async fn infer_removals(
         verdict
     };
 
+    // A complete snapshot that lists nothing is still a successful poll:
+    // the feed answered with a whole, closed document whose root is
+    // `<Incidents>`. `apply_snapshot` runs no chunk for it, so no chunk
+    // records the `incidents` marker, and without this it would age (and
+    // `DistantSignalIngestSourceStale` fire) while the feed legitimately has
+    // zero incidents. Only for [`EMPTY_FEED_FRESH_SECS`] after the last
+    // non-empty snapshot, though: removals are never inferred from an empty
+    // snapshot, so a long empty stretch must not read as healthy. An
+    // incomplete empty snapshot (a truncated or malformed body) returned
+    // early above and moves nothing.
+    if matches!(verdict, Inference::Empty)
+        && empty_snapshot_is_fresh(previous.map(|(size, age)| (i64::from(size), age)))
+    {
+        record_ingest(&mut tx, "incidents", None).await?;
+    }
+
     tx.commit().await?;
     Ok(record(verdict))
 }
@@ -324,6 +364,17 @@ mod tests {
     fn an_empty_snapshot_is_never_evidence_and_never_a_baseline() {
         assert_eq!(judge(0, None), (Inference::Empty, false));
         assert_eq!(judge(0, Some((900, 300.0))), (Inference::Empty, false));
+    }
+
+    #[test]
+    fn an_empty_snapshot_moves_the_marker_only_while_the_feed_was_recently_listing() {
+        assert!(!empty_snapshot_is_fresh(None), "a fresh database");
+        assert!(empty_snapshot_is_fresh(Some((900, 300.0))));
+        assert!(empty_snapshot_is_fresh(Some((900, EMPTY_FEED_FRESH_SECS))));
+        assert!(!empty_snapshot_is_fresh(Some((
+            900,
+            EMPTY_FEED_FRESH_SECS + 1.0
+        ))));
     }
 
     #[test]
