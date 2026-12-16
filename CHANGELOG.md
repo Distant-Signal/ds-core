@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.22.4 (2026-12-16)
+
+A patch (DS-946): a grants change and one additive Rust module (`common::trust_feed`, a new pub constant, not a breaking API change). No migration, no Redis ACL change, no roles setup change; `tests/migration_checksums.lock` is untouched.
+
+- Grant trust_consumer a pinned write on ingest_freshness (#164): `ingest_freshness` gains `trust_consumer: SIU` (SELECT, INSERT, UPDATE; no DELETE grant) and a writes-only row policy pinning the role to `source = 'trust-movements'`, so a compromised consumer cannot touch any other feed's row. `common::trust_feed::FRESHNESS_SOURCE` (`"trust-movements"`) names the source for the producer and the reader. This is the first step of the Train movements freshness plan: the trust-consumer will record the time the relay published the newest movement it applied, and the api will show it.
+- Bump serde and serde_json in the lockfile for cargo deny (#161)
+- Run cargo deny weekly on main (#162): CI only.
+
+**Consumers**: ds-ingest (`trust-consumer` writes the row, using `FRESHNESS_SOURCE`) and ds-api (reads the freshness row) bump their ds-core tag when they use it. The write fails with a permission or row-policy error until the grants below are applied, so ds-deploy must deploy the new grants before the ds-ingest image that writes.
+
+**Grants**: `db-grants.yaml` and `postgres-grants.sql` change (the roles Job applies them): `trust_consumer` SELECT, INSERT and UPDATE on `ingest_freshness`, with the row policy `source = 'trust-movements'` on its writes. **No migration. No Redis ACL change.**
+
 ## v0.22.3 (2026-12-04)
 
 A patch (DS-638): a Rust behaviour change only, no API break, no migration, no grants or Redis ACL change; `tests/migration_checksums.lock` is untouched.
