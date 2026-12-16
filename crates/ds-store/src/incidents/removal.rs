@@ -66,6 +66,7 @@ use anyhow::Result;
 use sqlx::PgPool;
 
 use super::RowHeartbeat;
+use crate::freshness::record_ingest;
 
 /// Consecutive complete snapshots an incident must be missing from before
 /// it is marked removed (user decision 2026-10-06: 2).
@@ -270,6 +271,17 @@ pub async fn infer_removals(
     } else {
         verdict
     };
+
+    // A complete snapshot that lists nothing is still a successful poll:
+    // the feed answered with a whole, closed document. `apply_snapshot`
+    // runs no chunk for it, so no chunk records the `incidents` marker, and
+    // without this it would age (and `DistantSignalIngestSourceStale` fire)
+    // for as long as the feed legitimately has zero incidents. An
+    // incomplete empty snapshot (a truncated or malformed body) returned
+    // early above and moves nothing.
+    if matches!(verdict, Inference::Empty) {
+        record_ingest(&mut tx, "incidents", None).await?;
+    }
 
     tx.commit().await?;
     Ok(record(verdict))

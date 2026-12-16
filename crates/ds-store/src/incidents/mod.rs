@@ -320,7 +320,9 @@ pub async fn apply_snapshot(
     }
 
     // Every chunk committed: the snapshot is written, so its time becomes
-    // the feed's. An empty snapshot lists nothing, so it dates nothing.
+    // the feed's. An empty snapshot lists nothing, so it dates nothing (and
+    // runs no chunk, so the `incidents` freshness marker is recorded by
+    // `removal::infer_removals` for a complete empty one).
     if !incidents.is_empty() {
         record_snapshot_times(pool, heartbeat).await?;
     }
@@ -977,6 +979,70 @@ mod db_tests {
         assert_eq!(feed_times(&pool).await, (None, last));
         snapshot(&pool, &batch, RowHeartbeat::On).await;
         assert_eq!(feed_times(&pool).await, (None, None));
+        reset(&pool).await;
+    }
+
+    async fn incidents_marker(pool: &PgPool) -> Option<DateTime<Utc>> {
+        sqlx::query_scalar("SELECT fetched_at FROM ingest_freshness WHERE source = 'incidents'")
+            .fetch_optional(pool)
+            .await
+            .expect("read the incidents marker")
+    }
+
+    /// A successful poll whose feed lists no incidents (zero current
+    /// disruptions) still moves the `incidents` freshness marker, so the
+    /// panel and `DistantSignalIngestSourceStale` do not read a healthy
+    /// poller as stale; a truncated empty snapshot does not.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                incidents::db_tests -- --ignored --test-threads=1`"]
+    async fn a_complete_empty_snapshot_moves_the_incidents_marker() {
+        let pool = test_pool().await;
+        reset(&pool).await;
+        let matcher = common::matcher::LineMatcher::new(&[]);
+        // Whole seconds: Postgres keeps microseconds, so the value round-trips.
+        let old = DateTime::from_timestamp(Utc::now().timestamp() - 3600, 0).expect("timestamp");
+        sqlx::query(
+            "INSERT INTO ingest_freshness (source, fetched_at) VALUES ('incidents', $1) \
+             ON CONFLICT (source) DO UPDATE SET fetched_at = EXCLUDED.fetched_at",
+        )
+        .bind(old)
+        .execute(&pool)
+        .await
+        .expect("backdate the marker");
+
+        // Incomplete and empty (a truncated body): the marker stays put.
+        apply_snapshot(&pool, &matcher, &[], RowHeartbeat::On)
+            .await
+            .expect("apply an empty snapshot");
+        let verdict = removal::infer_removals(&pool, &[], false, RowHeartbeat::On)
+            .await
+            .expect("infer removals");
+        assert_eq!(verdict, removal::Inference::Incomplete);
+        assert_eq!(incidents_marker(&pool).await, Some(old));
+
+        // Complete and empty: the feed answered, so the marker moves.
+        apply_snapshot(&pool, &matcher, &[], RowHeartbeat::On)
+            .await
+            .expect("apply an empty snapshot");
+        let verdict = removal::infer_removals(&pool, &[], true, RowHeartbeat::On)
+            .await
+            .expect("infer removals");
+        assert_eq!(verdict, removal::Inference::Empty);
+        let moved = incidents_marker(&pool).await.expect("marker row");
+        assert!(
+            moved > old + chrono::Duration::minutes(30),
+            "{moved} vs {old}"
+        );
+
+        // A snapshot with incidents moves it as before.
+        sqlx::query("UPDATE ingest_freshness SET fetched_at = $1 WHERE source = 'incidents'")
+            .bind(old)
+            .execute(&pool)
+            .await
+            .expect("backdate the marker");
+        snapshot(&pool, &[incident("M")], RowHeartbeat::On).await;
+        assert!(incidents_marker(&pool).await.expect("marker row") > old);
         reset(&pool).await;
     }
 
