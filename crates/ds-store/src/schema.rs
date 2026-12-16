@@ -483,6 +483,15 @@ mod tests {
         }
         assert!(!has(DbRole::Stations, "stations", "DELETE"));
         assert!(!has(DbRole::Stations, "tocs", "SELECT"));
+        // trust-consumer's freshness marker: SIU on ingest_freshness (pinned to
+        // its one source by a row policy), never DELETE.
+        for privilege in ["SELECT", "INSERT", "UPDATE"] {
+            assert!(
+                has(DbRole::TrustConsumer, "ingest_freshness", privilege),
+                "{privilege}"
+            );
+        }
+        assert!(!has(DbRole::TrustConsumer, "ingest_freshness", "DELETE"));
         // poller-incidents (narrow, plan 2c.3): its own tables and the
         // gazetteer, nothing else.
         assert!(has(DbRole::Incidents, "incident_feed_state", "UPDATE"));
