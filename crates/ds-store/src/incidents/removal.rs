@@ -88,10 +88,14 @@ pub const MIN_INFERENCE_GAP_SECS: f64 = 120.0;
 /// marker stops, so a sustained empty feed, which cannot be told from an
 /// upstream that answers 200 with an empty list while broken, turns stale
 /// instead of passing as healthy. Two hours is the chart's
-/// `DistantSignalIncidentRemovalStalled` window (24 polls): after that long
-/// of nothing but `empty` outcomes both alerts fire, and a short empty
-/// stretch fires neither. With no previous complete snapshot (a fresh
-/// database) the marker is left alone.
+/// `DistantSignalIncidentRemovalStalled` window (24 polls). With T0 the last
+/// non-empty snapshot: the marker stops at about T0 + 2 h,
+/// `DistantSignalIncidentRemovalStalled` fires at about T0 + 2 h 15 m (the
+/// window plus its `for: 15m`) and `DistantSignalIngestSourceStale{incidents}`
+/// at about T0 + 2 h 25 m (900 s of age, its `for` and the writer's read
+/// interval): within about 25 minutes of each other. A short empty stretch
+/// fires neither. With no previous complete snapshot (a fresh database) the
+/// marker is left alone.
 pub const EMPTY_FEED_FRESH_SECS: f64 = 7200.0;
 
 /// Whether a complete empty snapshot moves the `incidents` marker, given
