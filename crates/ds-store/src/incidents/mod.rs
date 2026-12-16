@@ -989,60 +989,127 @@ mod db_tests {
             .expect("read the incidents marker")
     }
 
-    /// A successful poll whose feed lists no incidents (zero current
-    /// disruptions) still moves the `incidents` freshness marker, so the
-    /// panel and `DistantSignalIngestSourceStale` do not read a healthy
-    /// poller as stale; a truncated empty snapshot does not.
-    #[tokio::test]
-    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
-                incidents::db_tests -- --ignored --test-threads=1`"]
-    async fn a_complete_empty_snapshot_moves_the_incidents_marker() {
-        let pool = test_pool().await;
-        reset(&pool).await;
-        let matcher = common::matcher::LineMatcher::new(&[]);
-        // Whole seconds: Postgres keeps microseconds, so the value round-trips.
-        let old = DateTime::from_timestamp(Utc::now().timestamp() - 3600, 0).expect("timestamp");
+    /// Whole seconds: Postgres keeps microseconds, so the value round-trips.
+    fn hours_ago(hours: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(Utc::now().timestamp() - hours * 3600, 0).expect("timestamp")
+    }
+
+    async fn set_marker(pool: &PgPool, at: DateTime<Utc>) {
         sqlx::query(
             "INSERT INTO ingest_freshness (source, fetched_at) VALUES ('incidents', $1) \
              ON CONFLICT (source) DO UPDATE SET fetched_at = EXCLUDED.fetched_at",
         )
-        .bind(old)
-        .execute(&pool)
+        .bind(at)
+        .execute(pool)
         .await
-        .expect("backdate the marker");
+        .expect("set the marker");
+    }
 
-        // Incomplete and empty (a truncated body): the marker stays put.
-        apply_snapshot(&pool, &matcher, &[], RowHeartbeat::On)
+    /// Applies `batch` as one snapshot, `complete` or not, with the baseline
+    /// first backdated by `baseline_age` (`None`: left as it is), and returns
+    /// the verdict. Like `snapshot`, which is the complete case.
+    async fn snapshot_with(
+        pool: &PgPool,
+        batch: &[IncidentMessage],
+        complete: bool,
+        baseline_age: Option<&str>,
+    ) -> removal::Inference {
+        if let Some(age) = baseline_age {
+            sqlx::query(
+                "UPDATE incident_feed_state SET last_complete_at = now() - $1::text::interval",
+            )
+            .bind(age)
+            .execute(pool)
             .await
-            .expect("apply an empty snapshot");
-        let verdict = removal::infer_removals(&pool, &[], false, RowHeartbeat::On)
+            .expect("backdate the baseline");
+        }
+        let matcher = common::matcher::LineMatcher::new(&[]);
+        apply_snapshot(pool, &matcher, batch, RowHeartbeat::On)
             .await
-            .expect("infer removals");
-        assert_eq!(verdict, removal::Inference::Incomplete);
+            .expect("apply snapshot");
+        let present: Vec<&str> = batch.iter().map(|i| i.incident_id.as_str()).collect();
+        removal::infer_removals(pool, &present, complete, RowHeartbeat::On)
+            .await
+            .expect("infer removals")
+    }
+
+    /// A successful poll whose feed lists no incidents (zero current
+    /// disruptions) still moves the `incidents` freshness marker, so the
+    /// panel and `DistantSignalIngestSourceStale` do not read a healthy
+    /// poller as stale, but only for `EMPTY_FEED_FRESH_SECS` after the feed
+    /// last listed something, and not for a truncated body.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                incidents::db_tests -- --ignored --test-threads=1`"]
+    async fn a_complete_empty_snapshot_moves_the_incidents_marker_for_a_while() {
+        use removal::Inference;
+        let pool = test_pool().await;
+        reset(&pool).await;
+        let old = hours_ago(5);
+
+        // No baseline yet (a fresh database): left alone.
+        set_marker(&pool, old).await;
+        assert_eq!(
+            snapshot_with(&pool, &[], true, None).await,
+            Inference::Empty
+        );
         assert_eq!(incidents_marker(&pool).await, Some(old));
 
-        // Complete and empty: the feed answered, so the marker moves.
-        apply_snapshot(&pool, &matcher, &[], RowHeartbeat::On)
-            .await
-            .expect("apply an empty snapshot");
-        let verdict = removal::infer_removals(&pool, &[], true, RowHeartbeat::On)
-            .await
-            .expect("infer removals");
-        assert_eq!(verdict, removal::Inference::Empty);
-        let moved = incidents_marker(&pool).await.expect("marker row");
-        assert!(
-            moved > old + chrono::Duration::minutes(30),
-            "{moved} vs {old}"
-        );
-
-        // A snapshot with incidents moves it as before.
-        sqlx::query("UPDATE ingest_freshness SET fetched_at = $1 WHERE source = 'incidents'")
-            .bind(old)
-            .execute(&pool)
-            .await
-            .expect("backdate the marker");
+        // A listing snapshot sets the baseline and moves the marker.
         snapshot(&pool, &[incident("M")], RowHeartbeat::On).await;
-        assert!(incidents_marker(&pool).await.expect("marker row") > old);
+        assert!(incidents_marker(&pool).await > Some(old));
+
+        // Truncated and empty: unmoved, however recent the baseline.
+        set_marker(&pool, old).await;
+        assert_eq!(
+            snapshot_with(&pool, &[], false, None).await,
+            Inference::Incomplete
+        );
+        assert_eq!(incidents_marker(&pool).await, Some(old));
+
+        // Complete and empty, the feed listing a few minutes ago: moves.
+        assert_eq!(
+            snapshot_with(&pool, &[], true, Some("10 minutes")).await,
+            Inference::Empty
+        );
+        assert!(incidents_marker(&pool).await > Some(old));
+
+        // Complete and empty for longer than the grace: unmoved.
+        set_marker(&pool, old).await;
+        assert_eq!(
+            snapshot_with(&pool, &[], true, Some("3 hours")).await,
+            Inference::Empty
+        );
+        assert_eq!(incidents_marker(&pool).await, Some(old));
+        reset(&pool).await;
+    }
+
+    /// Snapshots with incidents move the marker whatever the removal
+    /// verdict: too soon after the last one, no baseline, or a big shrink.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                incidents::db_tests -- --ignored --test-threads=1`"]
+    async fn a_listing_snapshot_moves_the_marker_whatever_the_removal_verdict() {
+        use removal::Inference;
+        let pool = test_pool().await;
+        reset(&pool).await;
+        let old = hours_ago(5);
+        let big: Vec<IncidentMessage> = (0..6).map(|n| incident(&format!("S{n}"))).collect();
+
+        set_marker(&pool, old).await;
+        let verdict = snapshot_with(&pool, &big, true, None).await;
+        assert_eq!(verdict, Inference::NoBaseline);
+        assert!(incidents_marker(&pool).await > Some(old), "no baseline");
+
+        set_marker(&pool, old).await;
+        let verdict = snapshot_with(&pool, &big, true, None).await;
+        assert_eq!(verdict, Inference::TooSoon);
+        assert!(incidents_marker(&pool).await > Some(old), "too soon");
+
+        set_marker(&pool, old).await;
+        let verdict = snapshot_with(&pool, &[incident("S0")], true, Some("10 minutes")).await;
+        assert!(matches!(verdict, Inference::Shrink { .. }), "{verdict:?}");
+        assert!(incidents_marker(&pool).await > Some(old), "shrink");
         reset(&pool).await;
     }
 
