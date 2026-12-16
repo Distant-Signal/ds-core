@@ -200,7 +200,12 @@ roles:
     phase: 3b
     groups: [schema_gate]
     connection_limit: 3
-    used_by: trust-consumer (train events and forward signals, direct by decision D1; its reads from phase 4)
+    # Pinned write on ingest_freshness for its one source, `trust-movements`
+    # (the Train movements freshness plan, owner decision 2026-12-16): the
+    # time the relay published the newest movement it applied, so the api can
+    # show how fresh live train data is. A row policy (row_policies below)
+    # pins it to that source; it cannot delete.
+    used_by: trust-consumer (train events and forward signals, direct by decision D1; its reads from phase 4; the trust-movements freshness marker)
   full_coverage_ro:
     name: distant_signal_full_coverage_ro
     # Plan 4.3/4.7: narrow from creation (never a member of app). Used with
@@ -510,7 +515,7 @@ tables:
   incidents: {class: ingest, grants: {api: S, incidents: SIU, aggregator: S, enricher: [S, {privileges: U, columns: [source_text_hash, extracted_category, extracted_periods, extraction_model_version, extracted_at]}]}}
   incident_history: {class: ingest, grants: {api: S, incidents: SI, enricher: S}}
   incident_feed_state: {class: ingest, grants: {api: S, incidents: SIU}}
-  ingest_freshness: {class: ingest, grants: {api: S, writer: SIU, stations: SIU, incidents: SIU}}
+  ingest_freshness: {class: ingest, grants: {api: S, writer: SIU, stations: SIU, incidents: SIU, trust_consumer: SIU}}
 
   # --- derived: computed from other tables.
   line_status_daily_stats: {class: derived, grants: {api: S, aggregator: SIUD}}
@@ -720,6 +725,12 @@ row_policies:
   #     20261010100100 deletes their rows).
   #     And Iarnród Éireann's live boards
   #     (island_of_ireland_station_samples_live, ds:ingest:ioi-live), DS-363.
+  #   trust_consumer: `trust-movements` only (common::trust_feed::
+  #     FRESHNESS_SOURCE), the received_at of the newest movement stream
+  #     entry it applied, recorded with ds_store::freshness::record_ingest
+  #     (GREATEST, so an older batch never moves it back). It is the one
+  #     writer that is not a poller or the ingest-writer; the policy keeps
+  #     a compromised consumer from touching any other feed's row.
   ingest_freshness:
     writer:
       writes: >-
@@ -734,3 +745,4 @@ row_policies:
         'island_of_ireland_station_samples_live')
     stations: {writes: "source = 'stations'"}
     incidents: {writes: "source = 'incidents'"}
+    trust_consumer: {writes: "source = 'trust-movements'"}

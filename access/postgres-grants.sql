@@ -1087,6 +1087,9 @@ BEGIN
         ('ingest_freshness', 'incidents', 'SELECT', ''),
         ('ingest_freshness', 'incidents', 'INSERT', ''),
         ('ingest_freshness', 'incidents', 'UPDATE', ''),
+        ('ingest_freshness', 'trust_consumer', 'SELECT', ''),
+        ('ingest_freshness', 'trust_consumer', 'INSERT', ''),
+        ('ingest_freshness', 'trust_consumer', 'UPDATE', ''),
         ('line_status_daily_stats', 'api', 'SELECT', ''),
         ('line_status_daily_stats', 'aggregator', 'SELECT', ''),
         ('line_status_daily_stats', 'aggregator', 'INSERT', ''),
@@ -1403,7 +1406,10 @@ BEGIN
         ('ingest_freshness', 'stations', 'DELETE', 'source = ''stations'''),
         ('ingest_freshness', 'incidents', 'INSERT', 'source = ''incidents'''),
         ('ingest_freshness', 'incidents', 'UPDATE', 'source = ''incidents'''),
-        ('ingest_freshness', 'incidents', 'DELETE', 'source = ''incidents''')) AS v(tbl, kind, cmd, cond)
+        ('ingest_freshness', 'incidents', 'DELETE', 'source = ''incidents'''),
+        ('ingest_freshness', 'trust_consumer', 'INSERT', 'source = ''trust-movements'''),
+        ('ingest_freshness', 'trust_consumer', 'UPDATE', 'source = ''trust-movements'''),
+        ('ingest_freshness', 'trust_consumer', 'DELETE', 'source = ''trust-movements''')) AS v(tbl, kind, cmd, cond)
         WHERE to_regclass(format('public.%I', v.tbl)) IS NOT NULL
     LOOP
         wanted := wanted || format('%I.%I', r.tbl, r.pol);
@@ -1445,7 +1451,10 @@ BEGIN
         ('ingest_freshness', 'stations', 'DELETE', 'source = ''stations'''),
         ('ingest_freshness', 'incidents', 'INSERT', 'source = ''incidents'''),
         ('ingest_freshness', 'incidents', 'UPDATE', 'source = ''incidents'''),
-        ('ingest_freshness', 'incidents', 'DELETE', 'source = ''incidents''')) AS v(tbl, kind, cmd, cond)
+        ('ingest_freshness', 'incidents', 'DELETE', 'source = ''incidents'''),
+        ('ingest_freshness', 'trust_consumer', 'INSERT', 'source = ''trust-movements'''),
+        ('ingest_freshness', 'trust_consumer', 'UPDATE', 'source = ''trust-movements'''),
+        ('ingest_freshness', 'trust_consumer', 'DELETE', 'source = ''trust-movements''')) AS v(tbl, kind, cmd, cond)
         WHERE to_regclass(format('public.%I', v.tbl)) IS NOT NULL
     LOOP
         EXECUTE format('CREATE TEMP TABLE ds_grants_policy_probe (LIKE public.%I)', r.tbl);

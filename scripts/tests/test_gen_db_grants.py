@@ -292,13 +292,17 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(
             tables("trust_consumer", "INSERT"),
             [
+                "ingest_freshness",
                 "notifier_forward_queue",
                 "train_current_state",
                 "train_event_outbox",
                 "train_movement_events",
             ],
         )
-        self.assertEqual(tables("trust_consumer", "UPDATE"), ["train_current_state"])
+        self.assertEqual(
+            tables("trust_consumer", "UPDATE"),
+            ["ingest_freshness", "train_current_state"],
+        )
         # Security review L3/M2: no table-wide SELECT on trains, the
         # movements or the forward queue; column SELECTs on the conflict
         # targets and the subscription lookup only.
@@ -475,6 +479,23 @@ class RenderTest(unittest.TestCase):
             )
         self.assertNotIn("('ingest_freshness', 'stations', 'ALL'", sql)
 
+    def test_trust_consumer_writes_only_its_freshness_source_and_never_deletes(
+        self,
+    ) -> None:
+        """The trust-movements marker: SIU pinned to one source, no DELETE grant."""
+        sql = gen.render(gen.load())
+        for privilege in ("SELECT", "INSERT", "UPDATE"):
+            self.assertIn(
+                f"('ingest_freshness', 'trust_consumer', '{privilege}', '')", sql
+            )
+        self.assertNotIn("('ingest_freshness', 'trust_consumer', 'DELETE', '')", sql)
+        for command in ("INSERT", "UPDATE", "DELETE"):
+            self.assertIn(
+                f"('ingest_freshness', 'trust_consumer', '{command}', "
+                "'source = ''trust-movements''')",
+                sql,
+            )
+
 
 class RowPolicyParseTest(unittest.TestCase):
     """`row_policies` must name listed tables and known roles."""
@@ -497,6 +518,10 @@ class RowPolicyParseTest(unittest.TestCase):
         self.assertEqual(
             policies["incidents"],
             gen.RowPolicy("source = 'incidents'", writes_only=True),
+        )
+        self.assertEqual(
+            policies["trust_consumer"],
+            gen.RowPolicy("source = 'trust-movements'", writes_only=True),
         )
         self.assertTrue(policies["writer"].writes_only)
         self.assertIn("'tfl'", policies["writer"].condition)

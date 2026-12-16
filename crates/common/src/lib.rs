@@ -37,6 +37,7 @@ pub mod tfl_routes;
 pub mod tfl_stops;
 pub mod tiploc_parents;
 pub mod transit;
+pub mod trust_feed;
 pub mod trust_timestamp;
 #[cfg(feature = "ts")]
 pub mod ts_values;
