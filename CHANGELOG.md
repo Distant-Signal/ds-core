@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.22.5 (2026-12-17)
+
+A patch (DS-947): a Rust behaviour change in `ds-store`'s incident snapshot handling only, no API break (one additive pub constant, `ds_store::incidents::removal::EMPTY_FEED_FRESH_SECS`). **No migration, no grants change, no Redis ACL change**; `tests/migration_checksums.lock` is untouched.
+
+- Keep the incidents marker moving on an empty feed for two hours only (#163): the `incidents` row of `ingest_freshness` is bounded on a complete empty snapshot. A complete EMPTY incidents snapshot now moves the marker only while the last complete non-empty snapshot is at most 2 h old (`EMPTY_FEED_FRESH_SECS`, 7200 s); after that the marker stops, so a feed that has stayed empty for hours reads as stale instead of fresh. A snapshot that lists incidents moves the marker as before, whatever the removal verdict. The docs spell out the empty-feed alert timeline.
+
+**Consumers**: ds-pollers (`poller-incidents`' sink) bumps its ds-core tag to use it. Services that do not call the incident snapshot path see no behaviour change.
+
+**No migration. No grants change. No Redis ACL change.**
+
 ## v0.22.4 (2026-12-16)
 
 A patch (DS-946): a grants change and one additive Rust module (`common::trust_feed`, a new pub constant, not a breaking API change). No migration, no Redis ACL change, no roles setup change; `tests/migration_checksums.lock` is untouched.
