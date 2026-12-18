@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.22.6 (2026-12-18)
+
+- Flag pinned subscriptions in the tracked-trains view; let trust_consumer set raw_body (#167)
+
+(a) Expand-only `pinned` column on `ingest_active_tracked_trains` (true when a journey leg is bound to the subscription; no user id). (b) `trust_consumer` gets column-level SELECT (trains_id, dedup_key, raw_body) and UPDATE (raw_body) on `train_movement_events`; ds-deploy must apply these grants (the postgres-roles-setup hook) BEFORE the ds-ingest image that needs them, because that image's schema gate checks them. (c) `reject_row` empties `raw_body` when a `train_event_outbox` row is rejected and the data-error log line no longer carries it: a ds-store behaviour change whose consumers are the ingest-writer (ds-ingest) and the api's legacy outbox loop (ds-api, only with legacy API_BACKGROUND_LOOPS); the scrub is a no-op for non-object events.
+
+**Migrations** (1): `20261217120000_ingest_tracked_trains_pinned.sql`
+**Grants**: `db-grants.yaml` changed (the roles Job applies it).
+
 ## v0.22.5 (2026-12-17)
 
 A patch (DS-947): a Rust behaviour change in `ds-store`'s incident snapshot handling only, no API break (one additive pub constant, `ds_store::incidents::removal::EMPTY_FEED_FRESH_SECS`). **No migration, no grants change, no Redis ACL change**; `tests/migration_checksums.lock` is untouched.
