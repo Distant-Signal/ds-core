@@ -15,7 +15,9 @@
 //! | trust-consumer | [`list_active_tracked_trains`] | the view `ingest_active_tracked_trains` |
 //! | poller-ldbws | [`count_sample_station_pins`], [`list_custom_line_stations`], [`sample_stations::select_sample_stations`] | the views `ingest_sample_station_pins`, `ingest_custom_line_stations` |
 //!
-//! The views (migration `20261009144000_ingest_read_views.sql`) read
+//! The views (migration `20261009144000_ingest_read_views.sql`;
+//! `20261217120000_ingest_tracked_trains_pinned.sql` adds
+//! `ingest_active_tracked_trains.pinned`, whether a journey leg is bound) read
 //! personal tables but expose no user id or owner, so the two reader roles
 //! that need them never see whose pin, subscription or custom line a row is.
 
@@ -473,6 +475,63 @@ mod db_tests {
                 .await
                 .is_err(),
             "the reader role must not read train_subscriptions itself"
+        );
+        reader.close().await;
+        drop_role(&pool, &role).await;
+    }
+
+    /// The view's `pinned` column (DS-980): true exactly for a subscription
+    /// a journey leg is bound to, read by a role with SELECT on the view
+    /// only (it has no grant on `journey_legs`).
+    #[sqlx::test(migrations = "./migrations")]
+    #[ignore = "needs DATABASE_URL (a superuser: it creates a role)"]
+    async fn the_tracked_trains_view_flags_a_subscription_a_journey_leg_is_bound_to(pool: PgPool) {
+        seed_user(&pool, "u-reads-pin").await;
+        let (bound, unbound): (i64, i64) = {
+            let mut ids = Vec::new();
+            for _ in 0..2 {
+                ids.push(
+                    sqlx::query_scalar::<_, i64>(
+                        "INSERT INTO train_subscriptions (user_id, service_date, pin_origin_crs) \
+                         VALUES ('u-reads-pin', CURRENT_DATE, 'KGX') RETURNING id",
+                    )
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap(),
+                );
+            }
+            (ids[0], ids[1])
+        };
+        let journey: i64 = sqlx::query_scalar(
+            "INSERT INTO journeys (user_id) VALUES ('u-reads-pin') RETURNING id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO journey_legs (journey_id, leg_order, service_date, train_subscription_id) \
+             VALUES ($1, 1, CURRENT_DATE, $2)",
+        )
+        .bind(journey)
+        .bind(bound)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let role = reader_role(&pool, &["ingest_active_tracked_trains"]).await;
+        let reader = pool_as(&pool, &role).await;
+        let rows: Vec<(i64, bool)> =
+            sqlx::query_as("SELECT id, pinned FROM ingest_active_tracked_trains ORDER BY id")
+                .fetch_all(&reader)
+                .await
+                .unwrap();
+        assert_eq!(rows, vec![(bound, true), (unbound, false)]);
+        assert!(
+            sqlx::query("SELECT 1 FROM journey_legs")
+                .execute(&reader)
+                .await
+                .is_err(),
+            "the reader role must not read journey_legs itself"
         );
         reader.close().await;
         drop_role(&pool, &role).await;

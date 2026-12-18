@@ -269,14 +269,35 @@ struct OutboxRow {
     forward_signal: Option<sqlx::types::Json<TrainForwardSignalMessage>>,
 }
 
-/// Marks outbox row `id` rejected with `rejection`.
+/// Marks outbox row `id` rejected with `rejection`. A rejected row is kept
+/// for `rejected_retention` for an operator to inspect, so its event's
+/// `raw_body` (a pinned train's verbatim TRUST body, DS-980) is emptied to
+/// `{}` here: the retained copy keeps everything else and none of the
+/// feed's message.
 async fn reject_row(conn: &mut PgConnection, id: i64, rejection: &str) -> sqlx::Result<()> {
-    sqlx::query("UPDATE train_event_outbox SET rejected_at = now(), rejection = $2 WHERE id = $1")
-        .bind(id)
-        .bind(rejection)
-        .execute(conn)
-        .await
-        .map(|_| ())
+    sqlx::query(
+        "UPDATE train_event_outbox \
+         SET rejected_at = now(), rejection = $2, \
+             event = CASE WHEN jsonb_typeof(event) = 'object' \
+                          THEN jsonb_set(event, '{raw_body}', '{}'::jsonb) \
+                          ELSE event END \
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(rejection)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+/// `event` with its `raw_body` (a pinned train's verbatim TRUST body,
+/// DS-980) emptied: the form that is logged, so the body is never written to
+/// a log.
+fn redacted(event: &TrainMovementEventMessage) -> TrainMovementEventMessage {
+    TrainMovementEventMessage {
+        raw_body: serde_json::json!({}),
+        ..event.clone()
+    }
 }
 
 /// What [`row_failed`] did with a row whose apply failed.
@@ -309,7 +330,7 @@ async fn row_failed(
             dedup_key = %event.dedup_key,
             sqlstate = %rejected.sqlstate,
             message = %rejected.message,
-            event = ?event,
+            event = ?redacted(event),
             "train-event outbox row refused for a data error; left in the table"
         );
         let rejection = format!(
@@ -589,7 +610,11 @@ mod db_tests {
         seed_user(&pool, &user).await;
         let mine = seed_tracked_train(&pool, &user).await;
         let other = seed_tracked_train(&pool, &user).await;
-        let forged = file(&pool, mine, &fixture_event(other, &format!("{user}-a"))).await;
+        let forged_event = TrainMovementEventMessage {
+            raw_body: serde_json::json!({"train_id": "1A23", "timetable_variation": "3"}),
+            ..fixture_event(other, &format!("{user}-a"))
+        };
+        let forged = file(&pool, mine, &forged_event).await;
         let honest = file(&pool, mine, &fixture_event(mine, &format!("{user}-b"))).await;
 
         let tick = apply_train_event_outbox(&pool).await.unwrap();
@@ -602,8 +627,81 @@ mod db_tests {
             "{rejection:?}"
         );
         assert_eq!(state(&pool, honest).await, None, "applied and deleted");
+        // The retained rejected row no longer holds the TRUST body.
+        let kept: (serde_json::Value, String) = sqlx::query_as(
+            "SELECT event -> 'raw_body', event ->> 'dedup_key' FROM train_event_outbox WHERE id = $1",
+        )
+        .bind(forged)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(kept.0, serde_json::json!({}));
+        assert_eq!(kept.1, forged_event.dedup_key);
 
         delete_rows(&pool, &[forged]).await;
+        cleanup_user(&pool, &user).await;
+    }
+
+    /// The logged form of an event has no body, and nothing else changes.
+    #[test]
+    fn a_logged_event_has_no_raw_body() {
+        let event = TrainMovementEventMessage {
+            raw_body: serde_json::json!({"train_id": "DISTINCTIVE-BODY"}),
+            ..fixture_event(1, "log-k")
+        };
+        let logged = redacted(&event);
+        assert_eq!(logged.raw_body, serde_json::json!({}));
+        assert_eq!(logged.dedup_key, event.dedup_key);
+        assert!(!format!("{logged:?}").contains("DISTINCTIVE-BODY"));
+    }
+
+    /// Rejecting a row whose `event` is not a JSON object (a forged array
+    /// or scalar) must still work: `jsonb_set` would error on it and abort
+    /// the whole tick.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with DATABASE_URL set and --ignored"]
+    async fn rejecting_a_row_with_a_non_object_event_leaves_it_unchanged() {
+        let pool = connect().await;
+        let user = user();
+        seed_user(&pool, &user).await;
+        let sub = seed_tracked_train(&pool, &user).await;
+        let mut ids = Vec::new();
+        for (n, event) in ["[1, 2]", "7", "\"text\""].into_iter().enumerate() {
+            ids.push(
+                sqlx::query_scalar::<_, i64>(
+                    "INSERT INTO train_event_outbox (tracked_train_id, dedup_key, event) \
+                     VALUES ($1, $2, $3::jsonb) RETURNING id",
+                )
+                .bind(sub)
+                .bind(format!("{user}-nonobj{n}"))
+                .bind(event)
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            );
+        }
+        let mut conn = pool.acquire().await.unwrap();
+        for id in &ids {
+            reject_row(&mut conn, *id, "forged").await.unwrap();
+        }
+        drop(conn);
+        let rows: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT event::text, rejected_at IS NOT NULL FROM train_event_outbox \
+             WHERE id = ANY($1) ORDER BY id",
+        )
+        .bind(&ids)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("[1, 2]".to_string(), true),
+                ("7".to_string(), true),
+                ("\"text\"".to_string(), true)
+            ]
+        );
+        delete_rows(&pool, &ids).await;
         cleanup_user(&pool, &user).await;
     }
 

@@ -366,7 +366,12 @@ tables:
   # ON CONFLICT (trains_id, dedup_key) DO NOTHING. The conflict target
   # needs SELECT on its columns, so trust_consumer (outside read_shared)
   # gets just those.
-  train_movement_events: {class: shared-train, grants: {api: S, writer: SI, trust_backlog: SI, trust_consumer: [I, {privileges: S, columns: [trains_id, dedup_key]}], aggregator: S, notifier: S}}
+  # trust_consumer: raw_body too (DS-980): S and U on that one column, so it
+  # can store a pinned train's verbatim TRUST body over the `{}` that the
+  # backlog consumer's copy of the same movement may have written first
+  # (`UPDATE ... SET raw_body = $1 WHERE trains_id = $2 AND dedup_key = $3
+  # AND raw_body = '{}'`). Nothing else on the table is updatable.
+  train_movement_events: {class: shared-train, grants: {api: S, writer: SI, trust_backlog: SI, trust_consumer: [I, {privileges: S, columns: [trains_id, dedup_key, raw_body]}, {privileges: U, columns: [raw_body]}], aggregator: S, notifier: S}}
   # api: S only. Its track routes' backlog replays go through
   # train_event_outbox, and a schedule match no longer completes the train
   # itself (the writer's sweeps do; DS-118).

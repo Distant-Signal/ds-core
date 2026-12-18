@@ -313,8 +313,10 @@ class RenderTest(unittest.TestCase):
                 "train_movement_events",
                 "trust_consumer",
                 "SELECT",
-                "trains_id,dedup_key",
+                "trains_id,dedup_key,raw_body",
             ),
+            # DS-980: the one column it may replace (a pinned train's body).
+            ("train_movement_events", "trust_consumer", "UPDATE", "raw_body"),
             ("notifier_forward_queue", "trust_consumer", "SELECT", "dedup_key"),
             ("train_subscriptions", "trust_consumer", "SELECT", "id,trains_id"),
             (
