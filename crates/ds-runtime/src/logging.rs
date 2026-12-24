@@ -280,7 +280,8 @@ where
             })
             .collect();
 
-        let timestamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+        // Always six fractional digits: `2026-12-24T10:00:00.123450Z`.
+        let timestamp = format!("{:.6}", jiff::Timestamp::now());
         let target = fields.log_target.as_deref().unwrap_or(meta.target());
 
         let mut buf = Vec::with_capacity(256);
@@ -513,9 +514,10 @@ mod tests {
 
         let line = &lines[0];
         let ts = line["timestamp"].as_str().unwrap();
-        let parsed = chrono::DateTime::parse_from_rfc3339(ts).unwrap();
-        assert_eq!(parsed.offset().local_minus_utc(), 0, "{ts} is not UTC");
-        assert!(ts.ends_with('Z'), "{ts}");
+        let parsed: jiff::Timestamp = ts.parse().unwrap();
+        // UTC, with six fractional digits whatever they are.
+        assert_eq!(ts, format!("{parsed:.6}"));
+        assert_eq!(ts.len(), "2026-12-24T10:00:00.123450Z".len(), "{ts}");
         assert_eq!(line["level"], "INFO");
         assert_eq!(line["service"], "poller-test");
         assert_eq!(line["target"], "ds_runtime::logging::tests");
