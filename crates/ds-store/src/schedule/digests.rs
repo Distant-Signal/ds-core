@@ -810,6 +810,68 @@ mod tests {
         assert_eq!(DateDigest::from_slice(&[0; 5]), None);
     }
 
+    /// Pinned values, worked out from the encoding documented above by an
+    /// unrelated implementation. The stored digests outlive a release: if
+    /// one of these changes, every date is republished once, so a change
+    /// must be meant and must bump [`PUBLISHER_VERSION`]. A new date or time
+    /// type must hash the same bytes.
+    #[test]
+    fn digests_match_the_pinned_values() {
+        let time_s = |h, m, s| NaiveTime::from_hms_opt(h, m, s).expect("valid fixture time");
+        let full = ScheduleDestinationDeparturesRow {
+            true_origin_crs: Some("WFJ".to_string()),
+            calling_point_arrival: Some(time_s(0, 5, 30)),
+            destination_arrival: Some(time(0, 10)),
+            destination_arrival_day_offset: 1,
+            operator_atoc: Some("LM".to_string()),
+            headcode: Some("1A23".to_string()),
+            rsid: Some("LM123400".to_string()),
+            public_departure: Some(time(23, 51)),
+            public_calling_point_arrival: Some(time(0, 6)),
+            public_destination_arrival: Some(time(0, 11)),
+            can_board: Some(true),
+            can_alight: Some(false),
+            ..departure(1, "A", time(23, 50))
+        };
+        assert_eq!(
+            digest_rows(date(1), &[full, departure(1, "B", time(8, 0))]).to_hex(),
+            "95aa80c59f592d9fdb2e9182915cdd0a3d50339df5ba159186e3564b32823f96"
+        );
+
+        let call = ScheduleCallingPointsFullRow {
+            service_date: date(1),
+            uid: "U".to_string(),
+            seq: 3,
+            tiploc: "EUSTON".to_string(),
+            kind: "intermediate".to_string(),
+            booked_arrival: Some(time(23, 58)),
+            booked_departure: Some(time(0, 1)),
+            day_offset: 1,
+            platform: Some("3".to_string()),
+            public_arrival: Some(time(23, 59)),
+            public_departure: Some(time(0, 2)),
+            working_arrival: Some(time_s(23, 58, 30)),
+            working_departure: Some(time_s(0, 1, 30)),
+            working_pass: None,
+            can_board: Some(true),
+            can_alight: Some(false),
+            request_stop: Some(true),
+        };
+        let pass = ScheduleCallingPointsFullRow {
+            service_date: date(1),
+            uid: "U".to_string(),
+            seq: 4,
+            tiploc: "CAMDENJ".to_string(),
+            kind: "intermediate".to_string(),
+            working_pass: Some(time_s(0, 4, 30)),
+            ..Default::default()
+        };
+        assert_eq!(
+            digest_rows(date(1), &[call, pass]).to_hex(),
+            "7ba378182d69b2358af16d028c5fbd4622f77e367c6e7525e54763890efa7a0b"
+        );
+    }
+
     #[test]
     fn streaming_equals_hashing_the_slice() {
         let mut digester = DateDigester::new(ScheduleDestinationDeparturesRow::PRODUCT, date(1));
