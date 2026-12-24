@@ -12,6 +12,12 @@
 //! keeps its stored value; the relay already merged its own batch that way
 //! ([`common::darwin::Batch::merge`]), so each key appears once here.
 //!
+//! **Closed services.** A deactivation closes a service unless a newer
+//! schedule message is stored. A schedule message newer than every message
+//! stored for the run, the deactivation among them, reopens it, unless it
+//! deletes the service. No column says when a service was closed, so a
+//! schedule message older than any later message leaves it closed.
+//!
 //! **Future stamps.** A `ts` more than [`FUTURE_SKEW`] past the clock would
 //! win every comparison and pin its record. [`apply`] lowers such a row's
 //! `ts` to the ceiling, and every guard also lets an update through when the
@@ -143,6 +149,8 @@ async fn upsert_services(conn: &mut PgConnection, batch: &Batch) -> Result<u64> 
              is_passenger = CASE WHEN fresh THEN EXCLUDED.is_passenger ELSE d.is_passenger END, \
              is_deleted = CASE WHEN fresh THEN EXCLUDED.is_deleted ELSE d.is_deleted END, \
              cancel_reason = CASE WHEN fresh THEN EXCLUDED.cancel_reason ELSE d.cancel_reason END, \
+             deactivated = d.deactivated AND NOT (EXCLUDED.schedule_ts IS NOT NULL \
+                 AND EXCLUDED.schedule_ts > d.message_ts AND NOT EXCLUDED.is_deleted), \
              schedule_ts = CASE WHEN fresh THEN EXCLUDED.schedule_ts ELSE d.schedule_ts END, \
              message_ts = CASE WHEN d.message_ts > now() + interval '2 min' \
                  THEN EXCLUDED.message_ts ELSE GREATEST(d.message_ts, EXCLUDED.message_ts) END, \
@@ -442,8 +450,12 @@ async fn upsert_associations(conn: &mut PgConnection, batch: &Batch) -> Result<u
     Ok(result.rows_affected())
 }
 
-/// Marks known services deactivated. A RID never seen has no row (Darwin
-/// gives no UID with a deactivation), so there is nothing to mark.
+/// Marks known services deactivated, except one with a newer schedule
+/// message: an old deactivation replayed does not close it again. A newer
+/// deactivation of a closed service still moves its `message_ts`, which
+/// decides what may reopen it ([`upsert_services`]). A RID never seen has
+/// no row (Darwin gives no UID with a deactivation), so there is nothing to
+/// mark.
 async fn deactivate(conn: &mut PgConnection, batch: &Batch) -> Result<u64> {
     if batch.deactivated.is_empty() {
         return Ok(0);
@@ -455,7 +467,9 @@ async fn deactivate(conn: &mut PgConnection, batch: &Batch) -> Result<u64> {
              message_ts = CASE WHEN d.message_ts > now() + interval '2 min' \
                  THEN u.ts ELSE GREATEST(d.message_ts, u.ts) END, updated_at = now() \
          FROM UNNEST($1::text[], $2::timestamptz[]) AS u(rid, ts) \
-         WHERE d.rid = u.rid AND NOT d.deactivated",
+         WHERE d.rid = u.rid AND (NOT d.deactivated OR u.ts > d.message_ts) \
+           AND (d.schedule_ts IS NULL OR u.ts >= d.schedule_ts \
+                OR d.schedule_ts > now() + interval '2 min')",
     )
     .bind(&rid)
     .bind(&ts)
@@ -744,6 +758,65 @@ mod db_tests {
                 .expect("service");
         assert!(deactivated);
 
+        cleanup(&pool).await;
+    }
+
+    /// Darwin can close a service and then run it after all: only a schedule
+    /// message newer than all that is stored for the run reopens it.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with DATABASE_URL=... cargo test -p ds-store \
+                darwin -- --ignored --test-threads=1"]
+    async fn a_newer_schedule_reopens_a_closed_service() {
+        let pool = crate::test_support::connect().await;
+        cleanup(&pool).await;
+        let schedule = |at: i64| Batch {
+            services: vec![service(RID, UID, at, true)],
+            ..Batch::default()
+        };
+        let status = |at: i64| Batch {
+            services: vec![service(RID, UID, at, false)],
+            ..Batch::default()
+        };
+        let closed = |at: i64| Batch {
+            deactivated: vec![Deactivated {
+                rid: RID.to_string(),
+                ts: ts(at),
+            }],
+            ..Batch::default()
+        };
+        let mut deleted = schedule(35);
+        if let Some(fields) = &mut deleted.services[0].schedule {
+            fields.deleted = true;
+        }
+        let both = |schedule_at: i64, closed_at: i64| Batch {
+            deactivated: closed(closed_at).deactivated,
+            ..schedule(schedule_at)
+        };
+        for (what, batch, want) in [
+            ("scheduled", schedule(0), false),
+            ("closed", closed(30), true),
+            ("the old schedule replayed", schedule(0), true),
+            ("a schedule from before the closure", schedule(20), true),
+            ("a schedule as old as the closure", schedule(30), true),
+            ("a status message", status(32), true),
+            ("a newer schedule that deletes it", deleted, true),
+            ("a newer schedule", schedule(40), false),
+            ("the old closure replayed", closed(30), false),
+            ("closed again", closed(50), true),
+            ("and again", closed(60), true),
+            ("a schedule from between the two", schedule(55), true),
+            ("reopened and closed in one batch", both(70, 80), true),
+            ("closed and reopened in one batch", both(100, 90), false),
+        ] {
+            apply_batch(&pool, &batch).await;
+            let got: bool =
+                sqlx::query_scalar("SELECT deactivated FROM darwin_services WHERE rid = $1")
+                    .bind(RID)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("service");
+            assert_eq!(got, want, "{what}");
+        }
         cleanup(&pool).await;
     }
 
