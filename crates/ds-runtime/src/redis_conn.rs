@@ -486,7 +486,9 @@ mod tests {
     async fn connect_until_ready_waits_and_beats_progress_until_redis_is_up() {
         // Bound now, but not listening until later: attempts are refused.
         let port = closed_local_port();
-        let progress = Progress::new(Duration::from_millis(400));
+        // The window is not under test: beats are counted, so a slow runner
+        // only slows the test down.
+        let progress = Progress::new(Duration::from_secs(60));
         let client = client(port);
         // No startup budget: this is about the WARN path's backoff.
         let waiting = connect_until_ready_within(
@@ -497,10 +499,18 @@ mod tests {
             Some(&progress),
         );
         let bring_up = async {
-            // 3x the stall window with nothing reachable.
-            for _ in 0..12 {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                assert!(!progress.is_stalled(), "failed attempts must beat progress");
+            let last_beat = || tokio::time::Instant::now() - progress.since_last_beat();
+            let mut seen = last_beat();
+            let mut beats = 0;
+            while beats < 5 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                let beat = last_beat();
+                // Attempts are at least 10ms apart; `since_last_beat` is
+                // whole milliseconds, so less than that is rounding.
+                if beat > seen + Duration::from_millis(5) {
+                    seen = beat;
+                    beats += 1;
+                }
             }
             // Bring "Redis" up on that port: a fake answering the handshake.
             let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
@@ -519,11 +529,12 @@ mod tests {
                 }
             });
         };
-        let (_conn, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+        // Without a beat per failed attempt the count above never completes.
+        let (_conn, ()) = tokio::time::timeout(Duration::from_secs(60), async {
             tokio::join!(waiting, bring_up)
         })
         .await
-        .expect("connects once Redis is up");
+        .expect("beats on each failed attempt, then connects once Redis is up");
     }
 
     /// How one connection to [`scripted_redis`] behaves.
