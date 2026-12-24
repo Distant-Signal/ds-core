@@ -617,6 +617,65 @@ mod tests {
             .unwrap();
     }
 
+    /// A `CREATE INDEX CONCURRENTLY` that waits out `lock_timeout` leaves an
+    /// INVALID index; the retry must drop it and build it again, not skip it
+    /// (`IF NOT EXISTS`) and record the migration.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                migrate::tests -- --ignored --test-threads=1`"]
+    async fn a_concurrent_index_that_timed_out_is_rebuilt_on_retry() {
+        let mut conn = connect().await;
+        scratch_schema(&mut conn, "retry_lock_index").await;
+        // An old transaction that has written to the table: the build waits
+        // for it after creating the (still INVALID) index.
+        let mut holder = connect().await;
+        for sql in ["BEGIN", "INSERT INTO retry_lock_index.busy VALUES (1)"] {
+            sqlx::query(sql).execute(&mut holder).await.expect("holder");
+        }
+        let holder = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            sqlx::query("COMMIT")
+                .execute(&mut holder)
+                .await
+                .expect("release");
+        });
+        sqlx::query("SET lock_timeout = '300ms'")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        let mut migrator = one_migration(
+            "CREATE INDEX CONCURRENTLY IF NOT EXISTS busy_id_idx ON busy (id)",
+        );
+        migrator.migrations.to_mut()[0].no_tx = true;
+        let retries = std::sync::atomic::AtomicU32::new(0);
+        migrate_with_lock_retry(&mut conn, &migrator, 12, |_| {
+            retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Duration::from_millis(150)
+        })
+        .await
+        .expect("a later attempt must succeed once the transaction ends");
+        holder.await.unwrap();
+        assert!(
+            retries.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+            "the first attempt must have timed out"
+        );
+        let valid: bool = sqlx::query_scalar(
+            "SELECT indisvalid FROM pg_index \
+             WHERE indexrelid = 'retry_lock_index.busy_id_idx'::regclass",
+        )
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+        assert!(valid, "the index was recorded as built but is INVALID");
+        for sql in [
+            "SET lock_timeout = 0",
+            "SET search_path = public",
+            "DROP SCHEMA retry_lock_index CASCADE",
+        ] {
+            sqlx::query(sql).execute(&mut conn).await.unwrap();
+        }
+    }
+
     #[tokio::test]
     #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
                 migrate::tests -- --ignored --test-threads=1`"]
