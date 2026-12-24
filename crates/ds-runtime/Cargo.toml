@@ -19,7 +19,7 @@ aes-gcm = "0.11"
 base64 = "0.22"
 rand = "0.8"
 # `logging`'s JSON line timestamps: UTC only, so no zone database.
-jiff = { version = "0.2.39", default-features = false, features = ["std"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 clap = { version = "4.6.6", features = ["derive", "env"] }
 metrics = "0.24"
 # The listener (`http-listener`, hence hyper) only with the `http` feature;
