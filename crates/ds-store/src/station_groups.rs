@@ -194,6 +194,14 @@ impl StationGroups {
         Self::from_labelled_rows(rows)
     }
 
+    /// Every CRS in a group, the public one included, with its group's
+    /// public CRS. In no order.
+    pub fn members_and_groups(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.group_of
+            .iter()
+            .map(|(member, group)| (member.as_str(), group.as_str()))
+    }
+
     /// The CRS codes a lookup for `crs` covers: all of the group's members
     /// (public CRS first) when `crs` is a group's public CRS, otherwise just
     /// `crs` itself, normalised. Empty for blank input.
