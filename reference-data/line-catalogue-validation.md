@@ -76,6 +76,10 @@ the 2,446 distinct CRS codes used across the 243 `lines/*.toml` files on
 tiploc)` pairs: the validator reports **0 errors and 0 warnings** (the
 railwaycodes file gave 0 errors and 6 warnings).
 
+One row has been edited by hand since that extract: `GLT,GLNRTHS,GLENROTHES WITH
+THORNTON` is now `THN,GLNRTHS,THORNTON`. The station was renamed Thornton on
+13 December 2026, and CORPUS `NLC20261218.xml.gz` carries the new code.
+
 #### Compared with the railwaycodes.org.uk snapshot it replaced
 
 3,704 pairs match. 66 pairs are new: 28 direct (mostly CRS codes CORPUS

@@ -114,7 +114,6 @@ exclusive-on-several-lines GBL emr-lincoln-peterborough northern-sheffield-linco
 exclusive-on-several-lines GER chiltern-main-line chiltern-oxford
 exclusive-on-several-lines GLC scotrail-argyle scotrail-cathcart-circle scotrail-inverclyde scotrail-paisley-canal scotrail-shotts tpe-anglo-scottish
 exclusive-on-several-lines GLQ lumo scotrail-central-belt scotrail-cumbernauld scotrail-glasgow-aberdeen scotrail-maryhill
-exclusive-on-several-lines GLT scotrail-fife-circle scotrail-levenmouth
 exclusive-on-several-lines GMB emr-barton-line emr-derwent-valley tpe-south
 exclusive-on-several-lines GMD emr-barton-line emr-derwent-valley
 exclusive-on-several-lines GMV gwr-cotswold wmr-malvern-line
@@ -328,6 +327,7 @@ exclusive-on-several-lines TAC gwr-cherwell-valley xc-south-coast
 exclusive-on-several-lines TAP elizabeth-line gwr-thames-valley
 exclusive-on-several-lines THI grand-central tpe-north-teesside
 exclusive-on-several-lines THL lnwr-birmingham-crewe wcml-birmingham
+exclusive-on-several-lines THN scotrail-fife-circle scotrail-levenmouth
 exclusive-on-several-lines THP southeastern-canterbury-west southeastern-chatham southeastern-highspeed
 exclusive-on-several-lines TIP wcml-birmingham xc-manchester
 exclusive-on-several-lines TLH gwr-thames-valley xc-south-coast
@@ -466,10 +466,10 @@ junction-on-exclusive-segment overground-mildmay GPO
 junction-on-exclusive-segment overground-mildmay WIJ
 junction-on-exclusive-segment overground-suffragette GPO
 junction-on-exclusive-segment scotrail-argyle MTH
-junction-on-exclusive-segment scotrail-fife-circle GLT
+junction-on-exclusive-segment scotrail-fife-circle THN
 junction-on-exclusive-segment scotrail-glasgow-aberdeen CRO
 junction-on-exclusive-segment scotrail-inverclyde PYG
-junction-on-exclusive-segment scotrail-levenmouth GLT
+junction-on-exclusive-segment scotrail-levenmouth THN
 junction-on-exclusive-segment scotrail-stirling-dunblane PMT
 junction-on-exclusive-segment southeastern-bexleyheath SGR
 junction-on-exclusive-segment southeastern-bromley-north GRP

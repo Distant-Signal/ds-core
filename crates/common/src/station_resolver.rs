@@ -59,7 +59,10 @@ pub fn effective_operator(code: &str) -> &str {
 /// carry a suffix in the reference table. Each maps to the city's main
 /// terminal(s), the big-city terminals of the catalogue; a longer name in
 /// the text still wins ("Birmingham International", "Manchester Airport").
-const EXTRA_ALIASES: [(&str, &str); 33] = [
+const EXTRA_ALIASES: [(&str, &str); 34] = [
+    // Renamed Thornton (and GLT to THN) on 13 December 2026; incident text
+    // may still use the old name.
+    ("THN", "Glenrothes with Thornton"),
     ("LVJ", "James Street"),
     ("LIV", "Lime Street"),
     ("STP", "London St Pancras"),
@@ -740,6 +743,18 @@ mod tests {
         );
         // A number after the name still rules it out.
         assert_eq!(all("Works from March 2027"), [] as [String; 0]);
+    }
+
+    #[test]
+    fn the_old_name_of_thornton_still_resolves() {
+        let g = StationGazetteer::new([("THN", "Thornton"), ("KDY", "Kirkcaldy")]);
+        assert_eq!(
+            g.stations_in(
+                "No trains between Kirkcaldy and Glenrothes with Thornton",
+                |_| true
+            ),
+            ["KDY", "THN"]
+        );
     }
 
     #[test]
