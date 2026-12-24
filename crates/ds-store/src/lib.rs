@@ -49,6 +49,7 @@
 //! | [`journeys`] | regular journeys 2 | `leave_by_sql`, the leave-by both the api and the notifier read |
 //! | [`bank_holidays`] | regular journeys 5 | the divisions and `bank_holiday_skip_sql`, the skip both the api and the notifier read |
 //! | [`transit`] | transit 1.5 | the transit networks' versioned timetable (staging and activation) |
+//! | [`darwin_samples`] | Darwin sample layer, phase 1 | the Darwin-derived station sample the aggregator compares with LDBWS |
 //!
 //! `test_support` (built for this crate's tests and, through the
 //! off-by-default `test-support` feature, for the tests of crates that
@@ -58,6 +59,7 @@ pub mod backlog;
 pub mod bank_holidays;
 pub mod corpus;
 pub mod darwin;
+pub mod darwin_samples;
 pub mod freshness;
 pub mod incidents;
 pub mod journeys;
