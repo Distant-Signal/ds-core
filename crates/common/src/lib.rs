@@ -20,6 +20,7 @@ pub mod incident_validity;
 #[cfg(feature = "http")]
 pub mod ingest;
 pub mod island_of_ireland;
+pub mod local_time;
 pub mod location_naming;
 pub mod matcher;
 pub mod pass_through;
@@ -43,6 +44,7 @@ pub mod trust_timestamp;
 pub mod ts_values;
 pub mod zone;
 
+pub use ds_time as time;
 pub use full_coverage_window::{
     FullCoverageWindowCounts, FullCoverageWindowKind, FullCoverageWindowStatsRow,
 };

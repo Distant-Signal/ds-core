@@ -1,4 +1,5 @@
-//! Time zones: the one module that uses a time zone library.
+//! Time zones: with [`crate::local_time`], which has the same functions for
+//! [`crate::time`]'s types, the one module that uses a time zone library.
 //!
 //! Every other crate asks this module for "the London date of this instant",
 //! "this London wall-clock time as an instant" and so on, using only `chrono`
@@ -161,7 +162,7 @@ impl Zone {
         }
     }
 
-    fn tz(self) -> &'static TimeZone {
+    pub(crate) fn tz(self) -> &'static TimeZone {
         match self.0 {
             Repr::London => &LONDON_TZ,
             Repr::Dublin => &DUBLIN_TZ,

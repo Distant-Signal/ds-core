@@ -1,0 +1,46 @@
+[package]
+name = "ds-time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The workspace's own date and time types, thin wrappers over jiff that
+# behave as chrono's do (src/lib.rs). A leaf: `trust-schema` and
+# `schedule-query` use no other crate of this workspace, and must be able to
+# use this one.
+
+[dependencies]
+# Only with the `chrono-compat` feature.
+chrono = { version = "0.4.44", default-features = false, features = ["std"], optional = true }
+# No zone database here (`common::zone` has it) and no `serde`: jiff's own
+# JSON text is not ours, so it must not be reachable by accident.
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+# Only with the `ts` feature: the OpenAPI schemas, next to ts-rs.
+schemars = { version = "1.2.3", default-features = false, features = ["std"], optional = true }
+serde = "1.0.228"
+# Only with the `postgres` feature.
+sqlx = { version = "0.8.6", default-features = false, features = ["postgres", "runtime-tokio"], optional = true }
+ts-rs = { version = "=12.0.1", default-features = false, features = ["serde-compat"], optional = true }
+
+[features]
+# Temporary: conversions to and from chrono, for code that meets a crate
+# that has not moved yet. Goes when the move is complete.
+chrono-compat = ["dep:chrono"]
+# sqlx's `Type`, `Encode` and `Decode`, arrays included.
+postgres = ["dep:sqlx"]
+# `ts_rs::TS` and `schemars::JsonSchema`, named as chrono's are.
+ts = ["dep:ts-rs", "dep:schemars"]
+
+[dev-dependencies]
+# The tests compare every type with chrono's, whatever features a run has.
+chrono = { version = "0.4.44", features = ["serde"] }
+ds-time = { path = ".", features = ["chrono-compat", "postgres", "ts"] }
+schemars = { version = "1.2.3", default-features = false, features = ["std", "chrono04"] }
+serde_json = "1.0.149"
+sqlx = { version = "0.8.6", default-features = false, features = ["chrono", "postgres", "runtime-tokio"] }
+ts-rs = { version = "=12.0.1", default-features = false, features = ["serde-compat", "chrono-impl"] }
+
+[lints]
+workspace = true

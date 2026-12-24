@@ -10,6 +10,7 @@ What lives here:
 | Path | What |
 |---|---|
 | `crates/common` | The domain: line matcher, segments, severity, stations, TfL, TRUST timestamps, transit. |
+| `crates/ds-time` | The date and time types (`common::time`): jiff inside, chrono's text and behaviour outside. |
 | `crates/ds-runtime` | The domain-free runtime: logging, metrics, backoff, Postgres and Redis connections, service arguments, the User-Agent. |
 | `crates/health-http` | The services' health and metrics endpoint. |
 | `crates/trust-schema`, `crates/schedule-query` | The TRUST message schema and the timetable query types. |
