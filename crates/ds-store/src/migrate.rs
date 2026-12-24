@@ -60,9 +60,10 @@
 //! the same `CREATE INDEX CONCURRENTLY` again and fails with "relation
 //! already exists" -- a permanent crash loop until someone drops the index by
 //! hand. (`IF NOT EXISTS` would not help: it would silently keep the INVALID
-//! index.) Before migrating, [`heal_invalid_indexes`] drops every INVALID
-//! index in the app's own schema with `DROP INDEX CONCURRENTLY`, so the retry
-//! rebuilds it cleanly.
+//! index.) Before every attempt, the lock-timeout retries included,
+//! [`heal_invalid_indexes`] drops every INVALID index in the app's own schema
+//! with `DROP INDEX CONCURRENTLY`, so the retry rebuilds it cleanly. A run
+//! whose drop fails does not migrate.
 //!
 //! An index that is INVALID because a `CREATE INDEX [CONCURRENTLY]` or
 //! `REINDEX` is building it RIGHT NOW (it has a `pg_stat_progress_create_index`
@@ -308,20 +309,6 @@ pub async fn run(base: PgConnectOptions, settings: MigrationSettings) -> Result<
 }
 
 async fn migrate_locked(conn: &mut PgConnection, lock_retry_attempts: u32) -> Result<()> {
-    match heal_invalid_indexes(conn).await {
-        Ok(dropped) if !dropped.is_empty() => tracing::warn!(
-            ?dropped,
-            "dropped INVALID indexes left by a failed CREATE INDEX CONCURRENTLY before \
-             migrating; the migration that builds them will now run again"
-        ),
-        Ok(_) => {}
-        // Not fatal on its own: if a pending migration needs the name it
-        // fails next with its own, clearer error; if not, nothing is lost.
-        Err(err) => tracing::error!(
-            error = ?err,
-            "could not drop INVALID indexes before migrating; continuing"
-        ),
-    }
     migrate_with_lock_retry(conn, &MIGRATOR, lock_retry_attempts, |failed| {
         jittered(
             lock_retry_delay(failed),
@@ -334,7 +321,13 @@ async fn migrate_locked(conn: &mut PgConnection, lock_retry_attempts: u32) -> Re
 /// Runs `migrator`, retrying the whole run after a lock timeout (and only
 /// that) up to `attempts` times in all, sleeping `delay(failed_attempts)`
 /// between tries. Each retry is logged at WARN. The final error is the last
-/// attempt's, with the same context a single run gives it.
+/// attempt's.
+///
+/// Every attempt first drops INVALID indexes ([`heal_invalid_indexes`]): a
+/// `CREATE INDEX CONCURRENTLY` that times out leaves one behind, and its
+/// `IF NOT EXISTS` would then skip the build and record the migration as
+/// applied. For the same reason the migrator is not run when that drop fails;
+/// a drop that hits the lock timeout is retried like a migration that does.
 async fn migrate_with_lock_retry(
     conn: &mut PgConnection,
     migrator: &sqlx::migrate::Migrator,
@@ -344,26 +337,60 @@ async fn migrate_with_lock_retry(
     let attempts = attempts.max(1);
     let mut attempt = 1;
     loop {
-        match migrator.run(&mut *conn).await {
-            Ok(()) => return Ok(()),
-            Err(err) => match lock_timeout_version(&err) {
-                Some(version) if attempt < attempts => {
-                    let wait = delay(attempt);
+        let (error, locked_out) = match heal_invalid_indexes(conn).await {
+            Ok(dropped) => {
+                if !dropped.is_empty() {
                     tracing::warn!(
-                        version,
-                        attempt,
-                        attempts,
-                        wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX),
-                        error = %err,
-                        "migration hit a lock timeout; retrying the run"
+                        ?dropped,
+                        "dropped INVALID indexes left by a failed CREATE INDEX CONCURRENTLY; \
+                         the migration that builds them will now run again"
                     );
-                    tokio::time::sleep(wait).await;
-                    attempt += 1;
                 }
-                _ => return Err(anyhow::Error::new(err).context("running database migrations")),
-            },
+                match migrator.run(&mut *conn).await {
+                    Ok(()) => return Ok(()),
+                    Err(err) => {
+                        let version = lock_timeout_version(&err);
+                        (
+                            anyhow::Error::new(err).context("running database migrations"),
+                            version,
+                        )
+                    }
+                }
+            }
+            Err(err) => {
+                // No migration version: the drop is not one.
+                let version = is_lock_timeout(&err).then_some(0);
+                (
+                    err.context("dropping INVALID indexes before running database migrations"),
+                    version,
+                )
+            }
+        };
+        match locked_out {
+            Some(version) if attempt < attempts => {
+                let wait = delay(attempt);
+                tracing::warn!(
+                    version,
+                    attempt,
+                    attempts,
+                    wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX),
+                    error = format!("{error:#}"),
+                    "migration hit a lock timeout; retrying the run"
+                );
+                tokio::time::sleep(wait).await;
+                attempt += 1;
+            }
+            _ => return Err(error),
         }
     }
+}
+
+/// Whether `err` is Postgres giving up on a lock (`lock_timeout`).
+fn is_lock_timeout(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<sqlx::Error>()
+        .and_then(sqlx::Error::as_database_error)
+        .and_then(sqlx::error::DatabaseError::code)
+        .is_some_and(|code| code == LOCK_NOT_AVAILABLE)
 }
 
 /// Drops, with `DROP INDEX CONCURRENTLY`, every INVALID plain index in the
@@ -374,10 +401,8 @@ pub async fn heal_invalid_indexes(conn: &mut PgConnection) -> Result<Vec<String>
     // relkind 'i' only: a partitioned index ('I') can be INVALID merely
     // because a partition lacks its index, and cannot be dropped
     // CONCURRENTLY anyway.
-    let invalid: Vec<(String, bool)> = sqlx::query_as(
-        "SELECT format('%I.%I', n.nspname, c.relname), \
-                EXISTS (SELECT 1 FROM pg_stat_progress_create_index p \
-                        WHERE p.index_relid = c.oid OR (p.index_relid = 0 AND p.relid = i.indrelid)) \
+    let invalid: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%I.%I', n.nspname, c.relname) \
          FROM pg_index i \
          JOIN pg_class c ON c.oid = i.indexrelid \
          JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -391,12 +416,10 @@ pub async fn heal_invalid_indexes(conn: &mut PgConnection) -> Result<Vec<String>
     .context("listing INVALID indexes")?;
 
     let mut dropped = Vec::new();
-    for (name, in_progress) in invalid {
-        if in_progress {
-            tracing::warn!(
-                index = %name,
-                "INVALID index is being built right now by another session; leaving it alone"
-            );
+    for name in invalid {
+        // Checked again for each, right before its drop: a build may have
+        // finished since the listing.
+        if !abandoned(conn, &name).await? {
             continue;
         }
         tracing::warn!(index = %name, "dropping INVALID index");
@@ -408,6 +431,34 @@ pub async fn heal_invalid_indexes(conn: &mut PgConnection) -> Result<Vec<String>
         dropped.push(name);
     }
     Ok(dropped)
+}
+
+/// Whether the index `name` exists, is INVALID and is not being built right
+/// now.
+async fn abandoned(conn: &mut PgConnection, name: &str) -> Result<bool> {
+    let state: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT i.indisvalid, \
+                EXISTS (SELECT 1 FROM pg_stat_progress_create_index p \
+                        WHERE p.index_relid = i.indexrelid \
+                           OR (p.index_relid = 0 AND p.relid = i.indrelid)) \
+         FROM pg_index i \
+         WHERE i.indexrelid = to_regclass($1)",
+    )
+    .bind(name)
+    .fetch_optional(&mut *conn)
+    .await
+    .with_context(|| format!("checking the INVALID index {name}"))?;
+    match state {
+        Some((false, false)) => Ok(true),
+        Some((false, true)) => {
+            tracing::warn!(
+                index = %name,
+                "INVALID index is being built right now by another session; leaving it alone"
+            );
+            Ok(false)
+        }
+        Some((true, _)) | None => Ok(false),
+    }
 }
 
 #[cfg(test)]
@@ -584,6 +635,64 @@ mod tests {
             .unwrap();
     }
 
+    /// A `CREATE INDEX CONCURRENTLY` that waits out `lock_timeout` leaves an
+    /// INVALID index; the retry must drop it and build it again, not skip it
+    /// (`IF NOT EXISTS`) and record the migration.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                migrate::tests -- --ignored --test-threads=1`"]
+    async fn a_concurrent_index_that_timed_out_is_rebuilt_on_retry() {
+        let mut conn = connect().await;
+        scratch_schema(&mut conn, "retry_lock_index").await;
+        // An old transaction that has written to the table: the build waits
+        // for it after creating the (still INVALID) index.
+        let mut holder = connect().await;
+        for sql in ["BEGIN", "INSERT INTO retry_lock_index.busy VALUES (1)"] {
+            sqlx::query(sql).execute(&mut holder).await.expect("holder");
+        }
+        let holder = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            sqlx::query("COMMIT")
+                .execute(&mut holder)
+                .await
+                .expect("release");
+        });
+        sqlx::query("SET lock_timeout = '300ms'")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        let mut migrator =
+            one_migration("CREATE INDEX CONCURRENTLY IF NOT EXISTS busy_id_idx ON busy (id)");
+        migrator.migrations.to_mut()[0].no_tx = true;
+        let retries = std::sync::atomic::AtomicU32::new(0);
+        migrate_with_lock_retry(&mut conn, &migrator, 12, |_| {
+            retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Duration::from_millis(150)
+        })
+        .await
+        .expect("a later attempt must succeed once the transaction ends");
+        holder.await.unwrap();
+        assert!(
+            retries.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+            "the first attempt must have timed out"
+        );
+        let valid: bool = sqlx::query_scalar(
+            "SELECT indisvalid FROM pg_index \
+             WHERE indexrelid = 'retry_lock_index.busy_id_idx'::regclass",
+        )
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+        assert!(valid, "the index was recorded as built but is INVALID");
+        for sql in [
+            "SET lock_timeout = 0",
+            "SET search_path = public",
+            "DROP SCHEMA retry_lock_index CASCADE",
+        ] {
+            sqlx::query(sql).execute(&mut conn).await.unwrap();
+        }
+    }
+
     #[tokio::test]
     #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
                 migrate::tests -- --ignored --test-threads=1`"]
@@ -704,6 +813,19 @@ mod tests {
             Some(false),
             "the failed CIC must have left an INVALID index behind"
         );
+
+        // What the heal asks again before each drop.
+        for (name, expected) in [
+            ("heal_invalid_index_test_v", true),
+            ("heal_invalid_index_test_ok", false),
+            ("heal_invalid_index_test_gone", false),
+        ] {
+            assert_eq!(
+                abandoned(&mut conn, name).await.expect("state"),
+                expected,
+                "{name}"
+            );
+        }
 
         let dropped = heal_invalid_indexes(&mut conn).await.expect("heal");
         assert!(
