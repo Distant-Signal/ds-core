@@ -8,6 +8,7 @@ use std::fmt;
 
 use jiff::{Timestamp, civil, tz::Offset};
 
+use crate::duration::whole_days;
 use crate::{Instant, OffsetInstant};
 
 /// Text that is not the date or time it should be, or is outside the range.
@@ -79,10 +80,10 @@ impl<'a> Reader<'a> {
     }
 
     /// Spaces, then up to four digits, or a sign and any number of them.
-    fn year(&mut self) -> Option<i16> {
+    fn year(&mut self) -> Option<i32> {
         self.spaces();
         if self.literal('-').is_some() {
-            let year: i16 = self.digits(usize::MAX)?.parse().ok()?;
+            let year: i32 = self.digits(usize::MAX)?.parse().ok()?;
             Some(-year)
         } else if self.literal('+').is_some() {
             self.digits(usize::MAX)?.parse().ok()
@@ -92,7 +93,7 @@ impl<'a> Reader<'a> {
     }
 
     /// `2026-12-24`, with spaces allowed before each number and each `-`.
-    fn date(&mut self) -> Option<civil::Date> {
+    fn date(&mut self) -> Option<SentDate> {
         let year = self.year()?;
         self.spaces();
         self.literal('-')?;
@@ -100,7 +101,7 @@ impl<'a> Reader<'a> {
         self.spaces();
         self.literal('-')?;
         let day = self.number()?;
-        civil::Date::new(year, month, day).ok()
+        SentDate::new(year, month, day)
     }
 
     /// `10:00`, with spaces allowed before each number and the `:`.
@@ -177,7 +178,69 @@ fn instant_of(local: civil::DateTime, offset: Offset) -> Option<OffsetInstant> {
     Some(OffsetInstant::new(Instant::from(at), offset))
 }
 
+/// A real calendar date, in any year.
+#[derive(Clone, Copy)]
+pub(crate) struct SentDate {
+    year: i32,
+    month: i8,
+    day: i8,
+}
+
+const YEARS_PER_CYCLE: i32 = 400;
+const DAYS_PER_CYCLE: i64 = 146_097;
+
+impl SentDate {
+    fn new(year: i32, month: i8, day: i8) -> Option<Self> {
+        let date = Self { year, month, day };
+        date.in_first_cycle().map(|_| date)
+    }
+
+    /// The same day in the years 0 to 399. The calendar repeats every 400
+    /// years, so it exists if this one does.
+    fn in_first_cycle(self) -> Option<civil::Date> {
+        let year = i16::try_from(self.year.rem_euclid(YEARS_PER_CYCLE)).ok()?;
+        civil::Date::new(year, self.month, self.day).ok()
+    }
+
+    /// `None` outside the years -9999 to 9999.
+    pub(crate) fn civil(self) -> Option<civil::Date> {
+        civil::Date::new(i16::try_from(self.year).ok()?, self.month, self.day).ok()
+    }
+
+    /// Days since 1970-01-01.
+    pub(crate) fn days(self) -> Option<i64> {
+        let epoch = civil::Date::constant(1970, 1, 1);
+        let days = whole_days(self.in_first_cycle()?.duration_since(epoch));
+        Some(days + i64::from(self.year.div_euclid(YEARS_PER_CYCLE)) * DAYS_PER_CYCLE)
+    }
+}
+
+/// A date and time with an offset, in any year.
+pub(crate) struct SentInstant {
+    date: SentDate,
+    time: civil::Time,
+    offset: Offset,
+}
+
+impl SentInstant {
+    /// The date as written, before the offset.
+    pub(crate) fn date(&self) -> SentDate {
+        self.date
+    }
+
+    /// Nanoseconds since 1970.
+    pub(crate) fn nanos(&self) -> Option<i128> {
+        let time = self.time.duration_since(civil::Time::MIN).as_nanos();
+        let seconds = self.date.days()? * 86_400 - i64::from(self.offset.seconds());
+        Some(i128::from(seconds) * 1_000_000_000 + time)
+    }
+}
+
 pub(crate) fn date(text: &str) -> Option<civil::Date> {
+    sent_date(text)?.civil()
+}
+
+pub(crate) fn sent_date(text: &str) -> Option<SentDate> {
     let mut reader = Reader(text);
     let date = reader.date()?;
     reader.end()?;
@@ -208,11 +271,17 @@ pub(crate) fn date_time(text: &str) -> Option<civil::DateTime> {
     reader.literal('T')?;
     let time = reader.full_time()?;
     reader.end()?;
-    Some(date.to_datetime(time))
+    Some(date.civil()?.to_datetime(time))
 }
 
 /// RFC 3339, loosely: what `str::parse` and serde take.
 pub(crate) fn instant(text: &str) -> Option<OffsetInstant> {
+    let sent = sent_instant(text)?;
+    instant_of(sent.date.civil()?.to_datetime(sent.time), sent.offset)
+}
+
+/// [`instant`], in any year.
+pub(crate) fn sent_instant(text: &str) -> Option<SentInstant> {
     let mut reader = Reader(text);
     let date = reader.date()?;
     let rest = reader.0.strip_prefix(['T', 't', ' '])?;
@@ -235,7 +304,7 @@ pub(crate) fn instant(text: &str) -> Option<OffsetInstant> {
         })?
     };
     reader.end()?;
-    instant_of(date.to_datetime(time), offset)
+    Some(SentInstant { date, time, offset })
 }
 
 /// RFC 3339, strictly, apart from a space for the `T`.
@@ -270,7 +339,7 @@ pub(crate) fn rfc3339(text: &str) -> Option<OffsetInstant> {
 #[cfg(feature = "postgres")]
 pub(crate) fn postgres_date_time(text: &str) -> Option<(civil::DateTime, Offset)> {
     let mut reader = Reader(text);
-    let date = reader.date()?;
+    let date = reader.date()?.civil()?;
     reader.literal(' ')?;
     let local = date.to_datetime(reader.full_time()?);
     if reader.0.is_empty() {
@@ -378,7 +447,7 @@ fn read_pattern(text: &str, pattern: &str) -> Option<Fields> {
             continue;
         }
         match items.next()? {
-            'Y' => fields.year = Some(reader.year()?),
+            'Y' => fields.year = Some(i16::try_from(reader.year()?).ok()?),
             'y' => {
                 // As in chrono: 70 to 99 are the 1900s, the rest the 2000s.
                 let year = i16::from(reader.number()?);

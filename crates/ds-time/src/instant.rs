@@ -45,7 +45,7 @@ impl Instant {
         Timestamp::from_microsecond(micros).ok().map(Self)
     }
 
-    fn from_nanos(nanos: i128) -> Option<Self> {
+    pub(crate) fn from_nanos(nanos: i128) -> Option<Self> {
         Timestamp::from_nanosecond(nanos).ok().map(Self)
     }
 

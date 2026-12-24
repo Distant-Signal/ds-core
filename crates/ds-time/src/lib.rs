@@ -30,12 +30,15 @@
 //!   nearest end instead. That suits sentinels and comparisons only. For a
 //!   value from a feed, a request or the database, use
 //!   [`DayTime::checked_and_utc`] and the `try_` functions of `compat`.
+//! - [`Clamped`] reads the text of a [`Day`] or [`Instant`] in any year chrono
+//!   takes, for a request parameter that is cut to a shorter range anyway.
 //! - Elapsed time is jiff's [`SignedDuration`] and a day of the week jiff's
 //!   [`Weekday`]. Their own `Display` and `Debug` are not chrono's text: write
 //!   them with [`duration::text`] and [`weekday::short_name`].
 //!
 //! Time zones are not here: see `common::local_time`.
 
+mod clamped;
 mod clock_time;
 #[cfg(feature = "chrono-compat")]
 pub mod compat;
@@ -53,6 +56,7 @@ mod text;
 mod ts;
 pub mod weekday;
 
+pub use clamped::Clamped;
 pub use clock_time::ClockTime;
 pub use day::Day;
 pub use day_time::DayTime;
@@ -63,16 +67,9 @@ pub use offset_instant::OffsetInstant;
 pub use parse::ParseError;
 pub use text::SecondsFormat;
 
-/// serde as a string: `$text` gives what is written, `FromStr` reads.
-macro_rules! serde_as_text {
-    ($ty:ty, $expecting:literal, $text:expr) => {
-        impl serde::Serialize for $ty {
-            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                let text: fn(&$ty) -> _ = $text;
-                serializer.collect_str(&text(self))
-            }
-        }
-
+/// `Deserialize` from a string, by `FromStr`.
+macro_rules! deserialize_text {
+    ($ty:ty, $expecting:literal) => {
         impl<'de> serde::Deserialize<'de> for $ty {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 struct Visitor;
@@ -92,6 +89,21 @@ macro_rules! serde_as_text {
                 deserializer.deserialize_str(Visitor)
             }
         }
+    };
+}
+pub(crate) use deserialize_text;
+
+/// serde as a string: `$text` gives what is written, `FromStr` reads.
+macro_rules! serde_as_text {
+    ($ty:ty, $expecting:literal, $text:expr) => {
+        impl serde::Serialize for $ty {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let text: fn(&$ty) -> _ = $text;
+                serializer.collect_str(&text(self))
+            }
+        }
+
+        crate::deserialize_text!($ty, $expecting);
     };
 }
 pub(crate) use serde_as_text;
