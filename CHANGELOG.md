@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.22.9 (2026-12-24)
+
+- Read far dates in ds-time without refusing them (#180)
+- Count progress beats in the Redis startup wait test (#182)
+- Reopen a Darwin service when a newer schedule arrives (#183)
+
+One behaviour fix: Darwin can close a service and then run it after all, and `ds_store::darwin` kept such a service closed for good. A schedule message newer than every message stored for the run now reopens it, unless it deletes the service. An old deactivation replayed no longer closes a service again. Services already closed stay closed until a newer schedule message arrives for them.
+
+Also included: `ds_time::Clamped`, an additive type nothing uses yet, and a less timing-sensitive Redis test.
+
+**Consumers**:
+
+- **ds-ingest** (`ingest-writer`) applies the Darwin batches, so it bumps its ds-core tag to get the fix. Deploy it before or with the ds-api build that keeps late trains on the station board, which reads `deactivated`.
+- **Schema gate**: the schema is v0.22.8's. A service moving from an older core needs `ds-migrate` v0.22.8 or later to have run first.
+- No other service needs to move.
+
+**No migration. No grants change. No Redis ACL change.**
+
 ## v0.22.8 (2026-12-24)
 
 - Compare chrono with jiff, and move log timestamps to jiff (#173)
