@@ -1445,6 +1445,92 @@ mod tests {
         tx.rollback().await.unwrap();
     }
 
+    /// The call a leg was picked for (20261224200000): both columns are
+    /// nullable with no default, an insert that does not name them leaves
+    /// NULL, and the check is validated, accepts either time alone and an
+    /// arrival at or after the departure, and rejects an earlier one. In a
+    /// transaction that is rolled back.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                migrate::tests -- --ignored --test-threads=1`"]
+    async fn leg_booked_call_is_nullable_and_in_order() {
+        let mut conn = connect().await;
+        let columns: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT column_name::text, data_type::text, is_nullable::text, column_default::text \
+             FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = 'journey_legs' \
+               AND column_name IN ('booked_departure', 'booked_arrival') \
+             ORDER BY column_name",
+        )
+        .fetch_all(&mut conn)
+        .await
+        .unwrap();
+        let column = |name: &str| {
+            (
+                name.to_string(),
+                "timestamp with time zone".to_string(),
+                "YES".to_string(),
+                None,
+            )
+        };
+        assert_eq!(
+            columns,
+            [column("booked_arrival"), column("booked_departure")]
+        );
+        let (validated,): (bool,) = sqlx::query_as(
+            "SELECT convalidated FROM pg_constraint \
+             WHERE conrelid = 'public.journey_legs'::regclass \
+               AND conname = 'journey_legs_booked_call_check'",
+        )
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+        assert!(validated);
+        let mut tx = conn.begin().await.unwrap();
+        add_regular_user(&mut tx).await;
+        let (leg, unset): (i64, bool) = sqlx::query_as(
+            "WITH j AS (INSERT INTO journeys (user_id) VALUES ('u-regular') RETURNING id) \
+             INSERT INTO journey_legs (journey_id, leg_order, service_date) \
+             SELECT id, 1, CURRENT_DATE FROM j \
+             RETURNING id, booked_departure IS NULL AND booked_arrival IS NULL",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!(unset);
+        let set = "UPDATE journey_legs SET booked_departure = $2::timestamptz, \
+                   booked_arrival = $3::timestamptz WHERE id = $1";
+        let before_midnight = Some("2026-12-24T23:50:00Z");
+        let after_midnight = Some("2026-12-25T00:10:00Z");
+        for (departure, arrival) in [
+            (before_midnight, after_midnight),
+            (before_midnight, before_midnight),
+            (before_midnight, None),
+            (None, after_midnight),
+            (None, None),
+        ] {
+            sqlx::query(set)
+                .bind(leg)
+                .bind(departure)
+                .bind(arrival)
+                .execute(&mut *tx)
+                .await
+                .unwrap_or_else(|e| panic!("{departure:?} {arrival:?}: {e}"));
+        }
+        let error = sqlx::query(set)
+            .bind(leg)
+            .bind(after_midnight)
+            .bind(before_midnight)
+            .execute(&mut *tx)
+            .await
+            .expect_err("rejected");
+        assert_eq!(
+            constraint_of(&error),
+            Some("journey_legs_booked_call_check")
+        );
+        tx.rollback().await.unwrap();
+    }
+
     /// Opaque public ids (20261118100000 to 20261118150200): a row inserted
     /// without naming `public_id` gets a well-formed one from the default,
     /// each table with its own prefix, and the six CHECKs are validated.
