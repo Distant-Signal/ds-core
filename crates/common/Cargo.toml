@@ -18,7 +18,7 @@ glob = "0.3.3"
 # host: `tzdb-zoneinfo`, `tzdb-concatenated` and `tz-system` stay off, so
 # tests, CI and pods read the same database. Moving the database on is a
 # `cargo update -p jiff-tzdb`.
-jiff = { version = "0.2.39", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 metrics = "0.24"
 # Only with the `postgres` feature: `common::public_delay::db` (hence
 # `chrono` and `derive`). Same version and features the workspace already uses.
