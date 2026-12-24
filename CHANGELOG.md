@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.22.8 (2026-12-24)
+
+- Compare chrono with jiff, and move log timestamps to jiff (#173)
+- Move common::zone and the log timestamps to jiff 1 (#174)
+- Remove the rsa advisory ignore, renew chrono's (#171)
+- Update rustix to 1.1.6 (#175)
+- Check unsound and unmaintained advisories on all dependencies (#178)
+- Drop INVALID indexes before every migration retry (#177)
+- Add ds-time, the date and time types over jiff (#176)
+- Add the Darwin-derived station sample and its indexes (#172)
+
+Two new indexes on `darwin_calls`, a shared Darwin-derived station sample (`ds_store::darwin_samples`; nothing changes for users), and a migration runner fix: a `CREATE INDEX CONCURRENTLY` that timed out on a lock could be recorded as applied with its index INVALID. The runner now drops INVALID indexes before every attempt, and a run whose drop fails does not migrate.
+
+Also included: `common::zone` and the log timestamps on jiff 1.x, the new `ds-time` crate (date and time types over jiff), rustix 1.1.6, and cargo deny now checking unsound and unmaintained advisories on all dependencies.
+
+**Consumers**:
+
+- **Schema gate**: any service built on this core requires the new migrations, so run `ds-migrate` v0.22.8 before deploying one.
+- **After deploy**, check `indisvalid` on both indexes: `SELECT indexrelid::regclass, indisvalid FROM pg_index WHERE indexrelid::regclass::text LIKE 'darwin_calls_tiploc%';`
+- **Timing**: deploy away from :12 and :42 past the hour, and from 03:00.
+
+**Migrations** (2, expand-only, `CONCURRENTLY`): `20261224120000_darwin_calls_station_index.sql`, `20261224120100_darwin_calls_terminating_index.sql`
+
+**No grants change. No Redis ACL change.**
+
 ## v0.22.7 (2026-12-24)
 
 - Rename station code GLT to THN (Thornton) (#169)
