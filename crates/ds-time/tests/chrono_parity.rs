@@ -13,8 +13,8 @@ use chrono::{
     TimeDelta, Timelike, Utc,
 };
 use ds_time::{
-    ClockTime, Day, DayTime, Instant, OffsetInstant, SecondsFormat, SignedDuration, compat,
-    duration, weekday,
+    Clamped, ClockTime, Day, DayTime, Instant, OffsetInstant, SecondsFormat, SignedDuration,
+    compat, duration, weekday,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -347,6 +347,88 @@ fn a_leap_second_reads_as_the_second_before() {
 fn years_past_9999_are_refused() {
     assert!("+10000-01-01".parse::<Day>().is_err());
     assert!("+10000-01-01T00:00:00Z".parse::<Instant>().is_err());
+}
+
+/// `Clamped` takes what chrono takes, gives the nearest value, and orders as
+/// chrono does.
+#[test]
+fn clamped_values_read_as_chrono_reads_them() {
+    let years = [
+        "2026",
+        "-0001",
+        "-9999",
+        "-10000",
+        "9999",
+        "+9999",
+        "+10000",
+        "+12000",
+        "-12001",
+        "+262142",
+        "+262143",
+        "-262143",
+        "-262144",
+        "+999999",
+        "+9999999999",
+        "10000",
+        "26",
+    ];
+    let days = ["01-01", "02-29", "12-30", "12-31", "13-01", "2-3"];
+    let times = [
+        "T00:00:00Z",
+        "T21:59:59+00:00",
+        "T23:59:59Z",
+        "T00:00:00+01:00",
+        "T23:59:59-23:59",
+        "T23:59:59.999999999Z",
+        "T24:00:00Z",
+        " 10:00:00 UTC",
+        "T10:00:00",
+        "",
+    ];
+    let mut dates: Vec<(NaiveDate, Clamped<Day>)> = Vec::new();
+    let mut instants: Vec<(DateTime<Utc>, Clamped<Instant>)> = Vec::new();
+    for year in years {
+        for day in days {
+            let text = format!("{year}-{day}");
+            let old = text.parse::<NaiveDate>().ok();
+            let new = text.parse::<Clamped<Day>>().ok();
+            assert_eq!(new.map(Clamped::value), old.map(Day::from), "{text}");
+            let json = serde_json::to_string(&text).unwrap();
+            assert_eq!(serde_json::from_str::<Clamped<Day>>(&json).ok(), new);
+            assert_eq!(serde_json::from_str::<NaiveDate>(&json).ok(), old);
+            dates.extend(old.zip(new));
+            for time in times {
+                let text = format!("{text}{time}");
+                let old = text.parse::<DateTime<Utc>>().ok();
+                let new = text.parse::<Clamped<Instant>>().ok();
+                assert_eq!(new.map(Clamped::value), old.map(Instant::from), "{text}");
+                let json = serde_json::to_string(&text).unwrap();
+                assert_eq!(serde_json::from_str::<Clamped<Instant>>(&json).ok(), new);
+                instants.extend(old.zip(new));
+            }
+        }
+    }
+    assert!(dates.len() > 40 && instants.len() > 200);
+    for (old, new) in &dates {
+        for (other_old, other_new) in &dates {
+            assert_eq!(new.cmp(other_new), old.cmp(other_old));
+        }
+    }
+    for (old, new) in &instants {
+        for (other_old, other_new) in &instants {
+            assert_eq!(new.cmp(other_new), old.cmp(other_old), "{old} {other_old}");
+        }
+    }
+    // Both ends of a backwards range are moved to the same place, and it is
+    // still backwards.
+    let from: Clamped<Instant> = "+10001-01-01T00:00:00Z".parse().unwrap();
+    let to: Clamped<Instant> = "9999-12-31T23:59:59Z".parse().unwrap();
+    assert_eq!((from.value(), to.value()), (Instant::MAX, Instant::MAX));
+    assert!(from > to);
+    // A leap second is read as the second before it.
+    let leap: Clamped<Instant> = "2016-12-31T23:59:60Z".parse().unwrap();
+    let before: Clamped<Instant> = "2016-12-31T23:59:59.5Z".parse().unwrap();
+    assert!(leap < before);
 }
 
 /// The last day of year 9999 is a `Day`, but not an `Instant`.
