@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.22.7 (2026-12-24)
+
+- Rename station code GLT to THN (Thornton) (#169)
+
+The line catalogue and reference data only: Glenrothes with Thornton is now Thornton (GLT to THN), and incident text using the old name still resolves.
+
+**Consumers**: every service that embeds the catalogue bumps its ds-core tag. ds-pollers (`poller-ldbws`) stops the failing GLT calls; ds-api (`schedule-reference`) restores the Levenmouth line's full-coverage stats. Do not delete the old `stations` GLT row until poller-incidents, aggregator, api and the ds-ingest writer maintenance all run this catalogue.
+
+**No migration. No grants change. No Redis ACL change.**
+
 ## v0.22.6 (2026-12-18)
 
 - Flag pinned subscriptions in the tracked-trains view; let trust_consumer set raw_body (#167)
