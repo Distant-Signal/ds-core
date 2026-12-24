@@ -5,6 +5,7 @@
 resolver = "3"
 members = [
     "crates/common",
+    "crates/ds-time",
     "crates/ds-runtime",
     "crates/health-http",
     "crates/trust-schema",

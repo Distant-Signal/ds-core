@@ -439,6 +439,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "ds-runtime",
+ "ds-time",
  "glob",
  "jiff",
  "metrics",
@@ -780,6 +781,7 @@ dependencies = [
  "chrono",
  "common",
  "ds-runtime",
+ "ds-time",
  "metrics",
  "metrics-exporter-prometheus",
  "rand 0.8.8",
@@ -793,6 +795,20 @@ dependencies = [
  "tokio",
  "tracing",
  "trust-schema",
+ "ts-rs",
+]
+
+[[package]]
+name = "ds-time"
+version = "0.22.7"
+dependencies = [
+ "chrono",
+ "ds-time",
+ "jiff",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
  "ts-rs",
 ]
 

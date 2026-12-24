@@ -62,6 +62,8 @@ test-support = ["tokio/rt"]
 ts = ["dep:ts-rs", "common/ts", "dep:schemars"]
 
 [dev-dependencies]
+# tests/ds_time_round_trip.rs.
+ds-time = { path = "../ds-time", features = ["chrono-compat", "postgres"] }
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
 # tests/migration_index_locking.rs scans the migrations' SQL.
 regex = "1"

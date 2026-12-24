@@ -160,6 +160,17 @@ jobs:
       - name: ds-store and ds-migrate dependency boundary
         run: uv run --no-sync scripts/check-crate-deps.py
 
+      # Its tests build it with every feature (a dev-dependency on itself),
+      # and the workspace's other builds unify them.
+      - name: ds-time builds with each feature alone
+        env:
+          RUSTFLAGS: -D warnings
+        run: |
+          cargo check --locked -p ds-time --lib
+          cargo check --locked -p ds-time --lib --features chrono-compat
+          cargo check --locked -p ds-time --lib --features postgres
+          cargo check --locked -p ds-time --lib --features ts
+
   # The ds-migrate image's labels (org.distant-signal.core-version: this
   # checkout's workspace version), for the image build below.
   image-labels:

@@ -9,12 +9,14 @@ license.workspace = true
 [dependencies]
 anyhow = "1.0.102"
 chrono = { version = "0.4.44", features = ["serde"] }
+# Re-exported as `common::time`.
+ds-time = { path = "../ds-time" }
 # The domain-free runtime (backoff, logging, metrics, service args, ...),
 # split out of this crate (repo-split spec §5.8). Its features follow this
 # crate's: `ds-store` turns the defaults off here and so there.
 ds-runtime = { path = "../ds-runtime", default-features = false }
 glob = "0.3.3"
-# `common::zone` only. Bundled zone data (`jiff-tzdb`) and nothing from the
+# `common::zone` and `common::local_time` only. Bundled zone data (`jiff-tzdb`) and nothing from the
 # host: `tzdb-zoneinfo`, `tzdb-concatenated` and `tz-system` stay off, so
 # tests, CI and pods read the same database. Moving the database on is a
 # `cargo update -p jiff-tzdb`.
@@ -53,15 +55,20 @@ default = ["http"]
 http = ["dep:reqwest", "ds-runtime/http"]
 # `common::public_delay::db` (sqlx). The pollers and consumers do not build
 # sqlx.
-postgres = ["dep:sqlx"]
+postgres = ["dep:sqlx", "ds-time/postgres"]
 # `common::incident_text_changed` (over `ds_runtime::redis_conn`).
 redis = ["dep:redis", "ds-runtime/redis"]
 # `ts_rs::TS` on the domain types the api sends the frontend, for its
 # generated TypeScript (`api::api_types`, repo-split spec §5.3). Enabled by
 # the api only.
-ts = ["dep:ts-rs", "dep:schemars"]
+ts = ["dep:ts-rs", "dep:schemars", "ds-time/ts"]
+# `common::time::compat`: conversions to and from chrono, until every
+# service has moved to `common::time`.
+chrono-compat = ["ds-time/chrono-compat"]
 
 [dev-dependencies]
+# `local_time`'s tests compare it with the chrono functions.
+ds-time = { path = "../ds-time", features = ["chrono-compat"] }
 # `poller_loop`'s and `gcp_external_account`'s metric tests build a
 # recorder (no listener).
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
