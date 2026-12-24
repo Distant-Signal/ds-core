@@ -10591,7 +10591,7 @@ mod tests {
         }
     }
 
-    // `lines/scotrail-levenmouth.toml`'s own Glenrothes with Thornton
+    // `lines/scotrail-levenmouth.toml`'s own Thornton
     // (Thornton Junction) entry is a deliberate station-overlap-only
     // choice, not a shared segment: `scotrail-fife-circle.toml` (split out
     // of the former `scotrail-fife-borders.toml` by a later data-driven
@@ -10609,9 +10609,9 @@ mod tests {
     // scotrail-edinburgh-aberdeen.toml reuses the plain `scotrail-fife-
     // circle` segment name verbatim (see the Kirkcaldy test above) - since
     // sharing is evaluated per segment NAME catalogue-wide, not per
-    // station, `scotrail-fife-circle`'s OWN GLT entry now also reports
+    // station, `scotrail-fife-circle`'s OWN THN entry now also reports
     // SharedSegment here even though scotrail-edinburgh-aberdeen has no
-    // station at Glenrothes with Thornton itself. scotrail-levenmouth's own
+    // station at Thornton itself. scotrail-levenmouth's own
     // distinct segment name is unaffected and stays ExclusiveSegment.
     #[test]
     fn scotrail_levenmouth_station_overlap_with_fife_borders_stays_exclusive_each_line() {
@@ -10619,10 +10619,10 @@ mod tests {
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
             "SR-30",
-            "Points failure at Glenrothes with Thornton",
-            "Points failure causing delays to ScotRail services at Glenrothes with Thornton.",
+            "Points failure at Thornton",
+            "Points failure causing delays to ScotRail services at Thornton.",
             &["SR"],
-            &["GLT"],
+            &["THN"],
         );
         let matches = lines_affected_by(&inc, &lines, &registry);
         let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
@@ -10633,19 +10633,19 @@ mod tests {
                 "scotrail-levenmouth".to_string(),
             ])
         );
-        // REVIEW2 FIX (item 2, 2026-09-21): `scotrail-fife-circle` at GLT
+        // REVIEW2 FIX (item 2, 2026-09-21): `scotrail-fife-circle` at THN
         // used to show as SharedSegment, but only as a side effect of the
         // whole-route-segment over-sharing bug this review fixed:
         // `scotrail-edinburgh-aberdeen.toml` used to reuse the broad
         // `scotrail-fife-circle` segment name for its own SGL..KDY coastal
         // stretch, which made the segment NAME shared across two files even
         // though neither of scotrail-edinburgh-aberdeen's own stations is
-        // GLT (an inland-loop-only station). That file now uses a narrower
+        // THN (an inland-loop-only station). That file now uses a narrower
         // `scotrail-fife-circle-coastal` name instead (see
         // scotrail-fife-circle.toml's own top-of-file comment), so
         // `scotrail-fife-circle` is once again used by only one file --
         // correctly ExclusiveSegment here, matching `scotrail-levenmouth`.
-        // `scotrail-levenmouth.toml`'s own GLT entry has always used its own
+        // `scotrail-levenmouth.toml`'s own THN entry has always used its own
         // `scotrail-levenmouth` segment name, not `scotrail-fife-circle`, so
         // this incident matches both lines by station overlap only, neither
         // sharing a segment with the other.
@@ -12927,6 +12927,13 @@ mod tests {
                 .all(|(_, scope)| *scope == MatchScope::OperatorOnly),
             "{found:?}"
         );
+    }
+
+    #[test]
+    fn the_old_name_of_thornton_hits_both_lines_through_it() {
+        let found = evidence("Disruption at Glenrothes with Thornton", "", &["SR"]);
+        assert_eq!(ids(&found), ["scotrail-fife-circle", "scotrail-levenmouth"]);
+        assert_no_operator_only(&found);
     }
 
     #[test]

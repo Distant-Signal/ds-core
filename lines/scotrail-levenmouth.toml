@@ -36,12 +36,12 @@ match_keywords = ["Levenmouth Rail Link"]
 # curation rule against padding match_keywords; distinctive enough that a
 # second phrase isn't needed. Grepped `lines/*.toml` first: no collision.
 
-sample_stations = ["GLT", "CBX", "LEV"]
-# GLT (Glenrothes with Thornton) is also `scotrail-fife-circle.toml`'s own
-# sample station and `[[stations]]` entry -- a deliberate, sourced
-# station-overlap choice; see the segment-naming note below for why it
-# isn't modelled as a shared segment. CBX and LEV are exclusive to this
-# line.
+sample_stations = ["THN", "CBX", "LEV"]
+# THN (Thornton; Glenrothes with Thornton, code GLT, until 12 December
+# 2026) is also a `[[stations]]` entry of `scotrail-fife-circle.toml` (not one
+# of its sample stations) -- a deliberate, sourced station-overlap choice;
+# see the segment-naming note below for why it isn't modelled as a shared
+# segment. CBX and LEV are exclusive to this line.
 
 # A brand-new branch, still ramping up: 1 train per hour between Leven and
 # Edinburgh Waverley at the 2 June 2024 launch, increased to 2 trains per
@@ -63,10 +63,10 @@ delay_threshold_minutes = 10
 # Per Wikipedia "Levenmouth Rail Link", the branch "connects the town of
 # Leven, Fife with the Fife Circle Line at Thornton Junction, north of
 # Kirkcaldy." `scotrail-fife-circle.toml`'s own Glenrothes with Thornton
-# (GLT) entry -- carried over unchanged from the former combined
+# (THN) entry -- carried over unchanged from the former combined
 # `scotrail-fife-borders.toml` by this session's later split task --
 # independently corroborates this from the Fife Circle side, describing
-# GLT itself as "a physical junction where the line towards Markinch/
+# THN itself as "a physical junction where the line towards Markinch/
 # Perth/Dundee diverges" and (in that file's own Levenmouth scope note)
 # confirming Levenmouth trains "also call at Glenrothes with Thornton".
 # Per the shared-trunk rule of thumb, the junction station would
@@ -74,17 +74,17 @@ delay_threshold_minutes = 10
 # off to.
 #
 # In practice that can't be expressed cleanly here: `scotrail-fife-
-# circle.toml` tags GLT with the plain `scotrail-fife-circle` segment name
+# circle.toml` tags THN with the plain `scotrail-fife-circle` segment name
 # -- the same, undifferentiated name it also gives Kirkcaldy and every
 # other coastal/inland loop station that has nothing to do with the
 # Levenmouth branch (only Edinburgh Waverley/Haymarket get their own
 # dedicated `scotrail-fife-circle-throat` segment there). Reusing
-# `scotrail-fife-circle` here for just GLT would incorrectly mark
+# `scotrail-fife-circle` here for just THN would incorrectly mark
 # Kirkcaldy and the rest of that file's own loop as shared with this
 # branch too -- confirmed the hard way: an earlier draft of this file did
 # exactly that and broke a pre-existing matcher test asserting
 # `scotrail-fife-circle` stays `ExclusiveSegment` at Kirkcaldy.
-# `scotrail-fife-circle.toml` is not touched by this task, so GLT is given
+# `scotrail-fife-circle.toml` is not touched by this task, so THN is given
 # this file's own `scotrail-levenmouth` segment name instead -- the same
 # "station overlap without segment sharing"
 # choice `scotrail-stirling-dunblane.toml` documents for its own Linlithgow/
@@ -92,7 +92,7 @@ delay_threshold_minutes = 10
 # category of choice `scotrail-fife-circle.toml` itself already makes for
 # its own Edinburgh Waverley/Haymarket entries against `scotrail-central-
 # belt.toml`. Flagged here for whoever next carves `scotrail-fife-circle.
-# toml`'s own segment tagging more finely: splitting GLT out into its own
+# toml`'s own segment tagging more finely: splitting THN out into its own
 # dedicated segment (mirroring that file's existing `-throat` split) would
 # let this file reuse it cleanly.
 #
@@ -107,10 +107,10 @@ delay_threshold_minutes = 10
 # host trunk's stations either.
 
 [[stations]]
-crs = "GLT"
+crs = "THN"
 role = "junction"
 segment = "scotrail-levenmouth"
-# Glenrothes with Thornton: the real-world Thornton Junction is at/
+# Thornton: the real-world Thornton Junction is at/
 # immediately adjacent to this station per the sourcing above. CRS code
 # reused verbatim from `scotrail-fife-circle.toml`, but given this file's
 # own segment name rather than reusing theirs -- see the note above for
@@ -164,7 +164,7 @@ segment = "scotrail-levenmouth"
 #     Cameron Bridge/Leven station names, the 2024 reopening date, and
 #     that Levenmouth trains call at Glenrothes with Thornton.
 #
-# CRS codes: GLT was reused verbatim from `scotrail-fife-circle.toml`
+# CRS codes: THN (then GLT) was reused verbatim from `scotrail-fife-circle.toml`
 # (itself already live-verified there). CBX and LEV were each independently
 # confirmed against both the relevant station's own Wikipedia infobox and a
 # live query against https://ds.cursed.solutions/api/stations?q=<name>,

@@ -134,7 +134,7 @@ segment = "scotrail-fife-circle-coastal"
 # Inverkeithing: where `scotrail-fife-circle.toml`'s own coastal/inland
 # loop sides diverge -- this file's own route takes the coastal side, same
 # as that file's own traversal choice, as far as Kirkcaldy. The inland
-# side (GLT/CDD/LCG/COW/DFL/DFE/ROS) is NOT part of this file's route and
+# side (THN/CDD/LCG/COW/DFL/DFE/ROS) is NOT part of this file's route and
 # stays on `scotrail-fife-circle.toml`'s own exclusive `scotrail-fife-
 # circle` segment name -- that's why this coastal stretch uses the
 # narrower `scotrail-fife-circle-coastal` name rather than reusing
@@ -329,7 +329,7 @@ segment = "scotrail-dundee-aberdeen"
 #    segment name verbatim, on the reasoning that SGL/EGY/DAM/NQU/INK/DAG/
 #    AUR/BTS/KGH/KDY is an exact subset of that file's `stations` list.
 #    That reasoning missed that `scotrail-fife-circle` in the sibling file
-#    ALSO covers its own inland-loop stations (GLT/CDD/LCG/COW/DFL/DFE/
+#    ALSO covers its own inland-loop stations (THN/CDD/LCG/COW/DFL/DFE/
 #    ROS), which this file's own Edinburgh-Aberdeen trains never call at
 #    -- reusing the name would have falsely promoted those seven unrelated
 #    stations to shared scope via `SegmentRegistry::is_shared`, the same
@@ -338,7 +338,7 @@ segment = "scotrail-dundee-aberdeen"
 #    by carving a new, narrower `scotrail-fife-circle-coastal` segment
 #    name for just SGL..KDY, applied in both this file and
 #    `scotrail-fife-circle.toml` for those ten stations only;
-#    `scotrail-fife-circle.toml`'s own GLT..ROS inland-loop stations stay
+#    `scotrail-fife-circle.toml`'s own THN..ROS inland-loop stations stay
 #    on the original `scotrail-fife-circle` name, unaffected and still
 #    exclusive to that file.
 #

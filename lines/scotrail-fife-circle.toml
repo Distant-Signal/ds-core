@@ -122,14 +122,14 @@ delay_threshold_minutes = 6
 # circle-coastal` segment name (review2 fix, 2026-09-21) rather than the
 # broad `scotrail-fife-circle` name: the original reuse of
 # `scotrail-fife-circle` would have falsely promoted this file's own
-# unrelated inland-loop stations (GLT/CDD/LCG/COW/DFL/DFE/ROS, which
+# unrelated inland-loop stations (THN/CDD/LCG/COW/DFL/DFE/ROS, which
 # Edinburgh-Aberdeen trains never touch) to shared scope too, since
 # `SegmentRegistry::is_shared` operates per segment name, not per station.
-# `scotrail-fife-circle` itself (below, from GLT onward) remains this
+# `scotrail-fife-circle` itself (below, from THN onward) remains this
 # file's own exclusive segment. `SegmentRegistry::is_shared` now reports
 # `scotrail-fife-circle-throat` and `scotrail-fife-circle-coastal` shared
 # between this file and `scotrail-edinburgh-aberdeen`, while
-# `scotrail-fife-circle` (GLT..ROS) stays exclusive to this file.
+# `scotrail-fife-circle` (THN..ROS) stays exclusive to this file.
 
 # === Circular topology: how this file represents it ===
 #
@@ -245,10 +245,11 @@ segment = "scotrail-fife-circle-coastal"
 # Edinburgh via Cowdenbeath/Dunfermline) picks up at the next station.
 
 [[stations]]
-crs = "GLT"
+crs = "THN"
 role = "junction"
 segment = "scotrail-fife-circle"
-# Glenrothes with Thornton: per Wikipedia, timetabled as the Fife Circle's
+# Thornton (named Glenrothes with Thornton, code GLT, until 12 December
+# 2026; the comments below that quote sources keep the old name): per Wikipedia, timetabled as the Fife Circle's
 # "northern terminal" -- some services terminate here, others continue
 # back towards Edinburgh via the inland side listed below. Also a physical
 # junction where the line towards Markinch/Perth/Dundee diverges (not
