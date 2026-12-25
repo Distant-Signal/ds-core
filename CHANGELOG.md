@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.23.0 (2026-12-25)
+
+- Move trust-schema and ds-lines from chrono to ds-time (#188)
+
+`trust-schema` and `ds-lines` are the first shared crates to leave chrono. Stored dedup keys do not change.
+
+**API** (breaking, hence a minor release):
+
+- `trust_schema::dedup::event_date` and `dedup_key` take and return `ds_time::Day` instead of `chrono::NaiveDate`.
+- `ds_lines::embedded_on` and `parse_lines_on` take a `Day`. `ds_lines` still re-exports `catalogue_date`, `open_on` and `next_opening` with chrono's dates, until `common` moves.
+
+**Behaviour**: a TRUST date past the end of `ds_time`'s range (the last days of 9999) now falls back to the rail day, like any other unusable date, and a backlog row with a service date past 9999 is an error in the replay. Neither is a real date.
+
+**Consumers**:
+
+- **ds-ingest** needs a code change with the bump, in `trust-consumer` and `trust-backlog-consumer`. Both build the same keys before and after it, so they can deploy in either order.
+- **ds-api**, **ds-pollers** and **ds-workers** need no code change, and none of them has to move for this release.
+- **Schema gate**: a service still on v0.22.9 or older also takes up v0.22.10's migrations, so run `ds-migrate` v0.22.10 or later before deploying it on this core.
+
+**No migration. No grants change. No Redis ACL change.**
+
 ## v0.22.10 (2026-12-25)
 
 - Add the call a leg was picked for to journey_legs (#184)
