@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.22.10 (2026-12-25)
+
+- Add the call a leg was picked for to journey_legs (#184)
+- Lock the checksums of the picked call migrations (#186)
+
+Two nullable columns on `journey_legs`, `booked_departure` and `booked_arrival`: the timetabled times of the calls a train leg was picked for, on a train that calls twice at one of its stations. They identify a call and are never live times. NULL means not recorded, and there is no backfill. A CHECK keeps the arrival from being before the departure. No crate code reads or writes them yet, and nothing changes for users.
+
+**Consumers**:
+
+- **ds-api** and **ds-workers** (notifier) bump their ds-core tag for the changes that write and clear the columns. No other service needs to move.
+- **Schema gate**: any service built on this core requires the new migrations, so run `ds-migrate` v0.22.10 before deploying one. Services on an older core keep working against the migrated database.
+- **Timing**: run the migration away from :12 and :42 past the hour, and from 03:00Z. The first file takes a short exclusive lock on `journey_legs` and gives up after 5 seconds.
+- **Do not roll ds-migrate back** to remove the columns: a service built before them ignores them.
+
+**Migrations** (2, expand-only): `20261224200000_journey_legs_booked_call.sql` (two columns and a `NOT VALID` CHECK), `20261224200100_journey_legs_booked_call_validate.sql` (validates it)
+
+**No grants change. No Redis ACL change.**
+
 ## v0.22.9 (2026-12-24)
 
 - Read far dates in ds-time without refusing them (#180)
