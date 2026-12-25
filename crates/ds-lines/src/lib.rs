@@ -20,10 +20,11 @@
 //! the date. The `*_unfiltered` loaders return every line, for tooling
 //! that must see the lines still to open; the `*_on` loaders take the date.
 
-use chrono::{NaiveDate, Utc};
 use common::LineDefinition;
 pub use common::config::LineCatalogue;
 pub use common::config::{catalogue_date, next_opening, open_on};
+use common::local_time::london_date;
+use common::time::{Day, Instant};
 
 include!(concat!(env!("OUT_DIR"), "/catalogue.rs"));
 
@@ -35,12 +36,12 @@ pub const EMBEDDED: &str = "embedded";
 /// `common::config::parse_lines` checks a directory: the lines open on
 /// London's date today ([`embedded_on`]).
 pub fn embedded() -> anyhow::Result<LineCatalogue> {
-    embedded_on(catalogue_date(Utc::now()))
+    embedded_on(london_date(Instant::now()))
 }
 
 /// [`embedded`] on London date `today`.
-pub fn embedded_on(today: NaiveDate) -> anyhow::Result<LineCatalogue> {
-    let catalogue = open_on(embedded_unfiltered()?, today);
+pub fn embedded_on(today: Day) -> anyhow::Result<LineCatalogue> {
+    let catalogue = open_on(embedded_unfiltered()?, today.into());
     anyhow::ensure!(
         !catalogue.is_empty(),
         "every line in the embedded line catalogue opens after {today}"
@@ -61,15 +62,15 @@ pub fn embedded_unfiltered() -> anyhow::Result<LineCatalogue> {
 /// anything else a directory (`common::config::parse_lines`). Either way,
 /// the lines open on London's date today ([`parse_lines_on`]).
 pub fn parse_lines(lines_dir: &str) -> anyhow::Result<LineCatalogue> {
-    parse_lines_on(lines_dir, catalogue_date(Utc::now()))
+    parse_lines_on(lines_dir, london_date(Instant::now()))
 }
 
 /// [`parse_lines`] on London date `today`.
-pub fn parse_lines_on(lines_dir: &str, today: NaiveDate) -> anyhow::Result<LineCatalogue> {
+pub fn parse_lines_on(lines_dir: &str, today: Day) -> anyhow::Result<LineCatalogue> {
     if lines_dir == EMBEDDED {
         embedded_on(today)
     } else {
-        common::config::parse_lines_on(lines_dir, today)
+        common::config::parse_lines_on(lines_dir, today.into())
     }
 }
 
@@ -199,11 +200,11 @@ mod tests {
                 .collect(),
         );
         assert_eq!(
-            canonical(&embedded_on(NaiveDate::MIN).expect("loads")),
+            canonical(&embedded_on(Day::MIN).expect("loads")),
             canonical(&ungated)
         );
         assert_eq!(
-            canonical(&embedded_on(NaiveDate::MAX).expect("loads")),
+            canonical(&embedded_on(Day::MAX).expect("loads")),
             canonical(&all)
         );
         for catalogue in [
@@ -238,7 +239,7 @@ mod tests {
         let ids = |catalogue: LineCatalogue| -> Vec<String> {
             catalogue.iter().map(|line| line.id.clone()).collect()
         };
-        let day = |d: u32| NaiveDate::from_ymd_opt(2028, 12, d).expect("a real date");
+        let day = |d: u32| Day::from_ymd_opt(2028, 12, d).expect("a real date");
         let before = parse_lines_on(&path, day(13)).map(ids);
         let on = parse_lines_on(&path, day(14)).map(ids);
         let all = parse_lines_unfiltered(&path).map(ids);

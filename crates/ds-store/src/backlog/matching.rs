@@ -683,6 +683,9 @@ async fn replay_backlog_history(
             "0002" | "0005" => actual,
             _ => planned,
         };
+        let service_date = common::time::compat::try_day(row.service_date).ok_or_else(|| {
+            anyhow::anyhow!("backlog service date {} is past 9999", row.service_date)
+        })?;
         let dedup = trust_schema::dedup::dedup_key(
             &row.train_id,
             &row.msg_type,
@@ -691,7 +694,7 @@ async fn replay_backlog_history(
             key_timestamp
                 .map(|t| t.timestamp_millis().to_string())
                 .as_deref(),
-            row.service_date,
+            service_date,
         );
 
         let (resolved_train_uid, resolved_train_id) = if resolution_claimed {

@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use ds_time::{Day, Instant};
 use sha2::{Digest, Sha256};
 
 use crate::schema::TrustMessage;
@@ -67,7 +67,7 @@ pub fn dedup_key(
     event_type: Option<&str>,
     loc_stanox: Option<&str>,
     planned_timestamp: Option<&str>,
-    event_date: NaiveDate,
+    event_date: Day,
 ) -> String {
     let mut hasher = Sha256::new();
     let event_date = event_date.to_string();
@@ -101,15 +101,16 @@ pub fn dedup_key(
 /// time, and the whole point here is a value that does not. (TRUST encodes
 /// London local time as if it were UTC, so the raw UTC date is in practice
 /// the London calendar date.) `0007`, `Unknown`, and a message whose field
-/// is missing or unparseable fall back to `processed_rail_day`, which is
-/// what every message used before.
-pub fn event_date(message: &TrustMessage, processed_rail_day: NaiveDate) -> NaiveDate {
+/// is missing, unparseable or past the end of `ds_time`'s range (the last
+/// days of 9999) fall back to `processed_rail_day`, which is what every
+/// message used before.
+pub fn event_date(message: &TrustMessage, processed_rail_day: Day) -> Day {
     let from_millis = |raw: Option<&str>| raw.and_then(epoch_millis_date);
     let date = match message {
         TrustMessage::Activation(a) => a
             .tp_origin_timestamp
             .as_deref()
-            .and_then(|raw| NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").ok()),
+            .and_then(|raw| Day::parse_from_str(raw.trim(), "%Y-%m-%d").ok()),
         TrustMessage::Cancellation(c) => from_millis(c.canx_timestamp.as_deref())
             .or_else(|| from_millis(c.dep_timestamp.as_deref())),
         TrustMessage::Movement(m) => from_millis(m.planned_timestamp.as_deref())
@@ -121,20 +122,20 @@ pub fn event_date(message: &TrustMessage, processed_rail_day: NaiveDate) -> Naiv
     date.unwrap_or(processed_rail_day)
 }
 
-fn epoch_millis_date(raw: &str) -> Option<NaiveDate> {
+fn epoch_millis_date(raw: &str) -> Option<Day> {
     let millis: i64 = raw.trim().parse().ok()?;
     // A zero or negative value is a placeholder, not a date.
     if millis <= 0 {
         return None;
     }
-    chrono::DateTime::from_timestamp_millis(millis).map(|at| at.date_naive())
+    Instant::from_timestamp_millis(millis).map(Instant::date_naive)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn date(raw: &str) -> NaiveDate {
+    fn date(raw: &str) -> Day {
         raw.parse().unwrap()
     }
 
@@ -305,6 +306,10 @@ mod tests {
                 "2026-09-28",
             ),
             (
+                r#"{"header":{"msg_type":"0001"},"body":{"train_id":"1","train_uid":"C1","tp_origin_timestamp":" 2026-9-8 "}}"#,
+                "2026-09-08",
+            ),
+            (
                 r#"{"header":{"msg_type":"0002"},"body":{"train_id":"1","canx_timestamp":"1790474370000","dep_timestamp":"1790600000000"}}"#,
                 "2026-09-27",
             ),
@@ -343,6 +348,8 @@ mod tests {
             r#"{"header":{"msg_type":"0003"},"body":{"train_id":"1","event_type":"ARRIVAL","planned_timestamp":"garbage"}}"#,
             r#"{"header":{"msg_type":"0002"},"body":{"train_id":"1","canx_timestamp":"0"}}"#,
             r#"{"header":{"msg_type":"0001"},"body":{"train_id":"1","train_uid":"C1","tp_origin_timestamp":"28/09/2026"}}"#,
+            r#"{"header":{"msg_type":"0001"},"body":{"train_id":"1","train_uid":"C1","tp_origin_timestamp":"+10000-01-01"}}"#,
+            r#"{"header":{"msg_type":"0002"},"body":{"train_id":"1","canx_timestamp":"253402300800000"}}"#,
             r#"{"header":{"msg_type":"0008"},"body":{}}"#,
         ] {
             assert_eq!(event_date(&parse_one(raw), fallback), fallback, "{raw}");

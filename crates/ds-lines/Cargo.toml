@@ -9,13 +9,11 @@ description = "The line catalogue (lines/), embedded at build time"
 
 [dependencies]
 anyhow = "1.0.102"
-# The `opens` gate's dates (`embedded_on`, `parse_lines_on`) and its
-# clock (`Utc::now`); already in the workspace.
-chrono = "0.4.44"
 # Only `LineDefinition` and the catalogue checks. No default features, so
 # `ds-migrate` (which must not link an HTTP stack, check-crate-deps.py)
-# can use this crate.
-common = { path = "../common", default-features = false }
+# can use this crate. `chrono-compat`: its catalogue checks still take
+# chrono's dates.
+common = { path = "../common", default-features = false, features = ["chrono-compat"] }
 
 [dev-dependencies]
 # The catalogue comparison in the tests (already in the workspace).
