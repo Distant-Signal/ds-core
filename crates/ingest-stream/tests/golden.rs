@@ -20,6 +20,7 @@
 use std::path::PathBuf;
 
 use chrono::{TimeZone, Utc};
+use ingest_stream::envelope::{format_produced_at, parse_produced_at};
 use ingest_stream::{BatchPart, Encoding, Envelope, SchemaId};
 
 fn fixture(name: &str) -> String {
@@ -114,6 +115,78 @@ fn the_plain_wire_form_is_byte_for_byte_the_golden_fixture() {
         .collect();
     assert_eq!(ours, golden);
     assert_eq!(Envelope::decode(&golden).unwrap(), expected_tfl());
+}
+
+/// `text` read as an entry's `produced_at` and written again, `None` if it is
+/// refused.
+fn rewritten(text: &str) -> Option<String> {
+    parse_produced_at(text).map(format_produced_at)
+}
+
+/// The writer reads what any producer build wrote, and a poller reads its own
+/// last entry back as its start-up cursor, so what is read and what is written
+/// must not change.
+#[test]
+fn a_produced_at_is_read_and_written_as_pinned() {
+    for (text, expected) in [
+        ("2026-10-06T20:21:00.123Z", Some("2026-10-06T20:21:00.123Z")),
+        ("2026-10-06T20:21:00Z", Some("2026-10-06T20:21:00.000Z")),
+        ("2026-10-06T20:21:00.1Z", Some("2026-10-06T20:21:00.100Z")),
+        // Cut to the millisecond, not rounded, and back in time before 1970.
+        (
+            "2026-10-06T20:21:00.999999Z",
+            Some("2026-10-06T20:21:00.999Z"),
+        ),
+        (
+            "1969-12-31T23:59:59.9995Z",
+            Some("1969-12-31T23:59:59.999Z"),
+        ),
+        // Other zones, the hour that comes twice included.
+        (
+            "2026-10-06T21:21:00.5+01:00",
+            Some("2026-10-06T20:21:00.500Z"),
+        ),
+        (
+            "2026-10-25T01:30:00+01:00",
+            Some("2026-10-25T00:30:00.000Z"),
+        ),
+        (
+            "2026-10-25T01:30:00+00:00",
+            Some("2026-10-25T01:30:00.000Z"),
+        ),
+        (
+            "2026-01-01T00:30:00+05:30",
+            Some("2025-12-31T19:00:00.000Z"),
+        ),
+        ("2026-10-06 20:21:00Z", Some("2026-10-06T20:21:00.000Z")),
+        ("2026-10-06t20:21:00z", Some("2026-10-06T20:21:00.000Z")),
+        ("9999-12-30T21:59:59.999Z", Some("9999-12-30T21:59:59.999Z")),
+        ("", None),
+        ("yesterday", None),
+        ("1791318060123", None),
+        ("2026-10-06", None),
+        ("2026-10-06T20:21:00", None),
+        ("2026-10-06T20:21Z", None),
+        ("2026-10-6T20:21:00Z", None),
+        (" 2026-10-06T20:21:00Z", None),
+        ("2026-10-06T20:21:00Z ", None),
+        ("2026-02-30T20:21:00Z", None),
+        ("2026-10-06T24:00:00Z", None),
+        ("+10000-01-01T00:00:00Z", None),
+    ] {
+        assert_eq!(rewritten(text).as_deref(), expected, "{text:?}");
+    }
+}
+
+/// Times no producer writes, since each `produced_at` is a service's clock.
+#[test]
+fn a_leap_second_and_the_end_of_9999_are_read_as_pinned() {
+    for (text, expected) in [
+        ("2016-12-31T23:59:60Z", Some("2017-01-01T00:00:00.000Z")),
+        ("9999-12-31T23:59:59Z", Some("9999-12-31T23:59:59.000Z")),
+    ] {
+        assert_eq!(rewritten(text).as_deref(), expected, "{text:?}");
+    }
 }
 
 #[test]
