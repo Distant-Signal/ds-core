@@ -33,7 +33,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::str::FromStr;
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use common::time::{Instant, OffsetInstant, SecondsFormat};
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -167,7 +167,7 @@ pub struct Envelope {
     pub key: String,
     /// When the snapshot was taken, at millisecond precision.
     #[serde(with = "millis_rfc3339")]
-    pub produced_at: DateTime<Utc>,
+    pub produced_at: Instant,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch: Option<BatchPart>,
     pub payload: Box<RawValue>,
@@ -192,7 +192,7 @@ impl Envelope {
         schema: SchemaId,
         producer: impl Into<String>,
         key: impl Into<String>,
-        produced_at: DateTime<Utc>,
+        produced_at: Instant,
         payload: &T,
     ) -> Result<Self, EnvelopeError> {
         let payload = serde_json::value::to_raw_value(payload)
@@ -205,7 +205,7 @@ impl Envelope {
         schema: SchemaId,
         producer: impl Into<String>,
         key: impl Into<String>,
-        produced_at: DateTime<Utc>,
+        produced_at: Instant,
         payload: Box<RawValue>,
     ) -> Self {
         Self {
@@ -213,7 +213,7 @@ impl Envelope {
             schema,
             producer: producer.into(),
             key: key.into(),
-            produced_at: truncate_to_millis(produced_at),
+            produced_at: produced_at.trunc_subsecs(3),
             batch: None,
             payload,
         }
@@ -418,7 +418,7 @@ impl EncodedEntry {
 pub fn split_snapshot<T, F>(
     schema: &SchemaId,
     producer: &str,
-    produced_at: DateTime<Utc>,
+    produced_at: Instant,
     batch: &str,
     rows: &[T],
     max_rows_per_part: usize,
@@ -452,7 +452,7 @@ where
 pub fn split_snapshot_capped<T, F>(
     schema: &SchemaId,
     producer: &str,
-    produced_at: DateTime<Utc>,
+    produced_at: Instant,
     batch: &str,
     rows: &[T],
     max_rows_per_part: usize,
@@ -584,31 +584,27 @@ fn gunzip_bounded(body: &[u8], limit: usize) -> Result<Vec<u8>, DecodeError> {
     Ok(out)
 }
 
-fn truncate_to_millis(at: DateTime<Utc>) -> DateTime<Utc> {
-    DateTime::from_timestamp_millis(at.timestamp_millis()).unwrap_or(at)
-}
-
 /// `2026-10-06T20:21:00.123Z`.
-pub fn format_produced_at(at: DateTime<Utc>) -> String {
+pub fn format_produced_at(at: Instant) -> String {
     at.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 /// Parses any RFC 3339 time, normalised to UTC milliseconds.
-pub fn parse_produced_at(text: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(text)
+pub fn parse_produced_at(text: &str) -> Option<Instant> {
+    OffsetInstant::parse_from_rfc3339(text)
         .ok()
-        .map(|t| truncate_to_millis(t.with_timezone(&Utc)))
+        .map(|at| Instant::from(at).trunc_subsecs(3))
 }
 
 mod millis_rfc3339 {
-    use chrono::{DateTime, Utc};
+    use common::time::Instant;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub(super) fn serialize<S: Serializer>(at: &DateTime<Utc>, s: S) -> Result<S::Ok, S::Error> {
+    pub(super) fn serialize<S: Serializer>(at: &Instant, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(&super::format_produced_at(*at))
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Instant, D::Error> {
         let text = String::deserialize(d)?;
         super::parse_produced_at(&text)
             .ok_or_else(|| serde::de::Error::custom(format!("not an RFC 3339 time: {text:?}")))
@@ -618,11 +614,9 @@ mod millis_rfc3339 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
-    fn at() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 10, 6, 20, 21, 0).unwrap()
-            + chrono::Duration::microseconds(123_456)
+    fn at() -> Instant {
+        "2026-10-06T20:21:00.123456Z".parse().unwrap()
     }
 
     fn schema() -> SchemaId {

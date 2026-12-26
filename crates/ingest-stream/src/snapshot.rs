@@ -34,7 +34,7 @@ use std::fmt;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use common::time::Instant;
 use ds_runtime::secret::Secret;
 use serde::Serialize;
 use tokio::sync::oneshot;
@@ -93,7 +93,7 @@ impl Snapshot {
         stream: &str,
         schema: &SchemaId,
         producer: &str,
-        produced_at: DateTime<Utc>,
+        produced_at: Instant,
         rows: &[T],
         rows_per_part: usize,
     ) -> Result<(), EnvelopeError> {
@@ -111,7 +111,7 @@ impl Snapshot {
         stream: &str,
         schema: &SchemaId,
         producer: &str,
-        produced_at: DateTime<Utc>,
+        produced_at: Instant,
         rows: &[T],
         rows_per_part: usize,
     ) -> Result<(), EnvelopeError> {
@@ -157,7 +157,7 @@ impl Snapshot {
         stream: &str,
         schema: &SchemaId,
         producer: &str,
-        produced_at: DateTime<Utc>,
+        produced_at: Instant,
         label: &str,
         rows: &[T],
         rows_per_part: usize,
@@ -336,7 +336,7 @@ impl SnapshotProducer {
     /// # Errors
     ///
     /// The Redis error when it cannot connect or read.
-    pub async fn cursor(&self) -> redis::RedisResult<Option<DateTime<Utc>>> {
+    pub async fn cursor(&self) -> redis::RedisResult<Option<Instant>> {
         cursor(&self.client, &self.stream).await
     }
 
@@ -358,10 +358,7 @@ impl SnapshotProducer {
 /// # Errors
 ///
 /// The Redis error when it cannot connect or read.
-pub async fn cursor(
-    client: &redis::Client,
-    stream: &str,
-) -> redis::RedisResult<Option<DateTime<Utc>>> {
+pub async fn cursor(client: &redis::Client, stream: &str) -> redis::RedisResult<Option<Instant>> {
     let mut conn = ds_runtime::redis_conn::connect(client).await?;
     last_produced_at(&mut conn, stream).await
 }
@@ -558,7 +555,7 @@ impl SnapshotStream {
     pub async fn publish<T: Serialize>(
         &self,
         rows: &[T],
-        produced_at: DateTime<Utc>,
+        produced_at: Instant,
     ) -> Result<(), PublishError> {
         let mut snapshot = Snapshot::new();
         snapshot.add_parts(
@@ -608,7 +605,7 @@ impl SnapshotStream {
     /// # Errors
     ///
     /// A Redis error (unreachable, NOPERM).
-    pub async fn last_produced_at(&self) -> redis::RedisResult<Option<DateTime<Utc>>> {
+    pub async fn last_produced_at(&self) -> redis::RedisResult<Option<Instant>> {
         let wanted = self.schema.to_string();
         let found = scan_back(&self.inner.client, self.stream(), |entry| {
             (entry.get::<String>(field::SCHEMA).as_deref() == Some(wanted.as_str())).then(|| {

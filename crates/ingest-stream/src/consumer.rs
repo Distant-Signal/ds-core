@@ -60,7 +60,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use ds_runtime::backoff::{Backoff, FailureStreak};
 use ds_runtime::progress::Progress;
 use ds_runtime::redis_conn::RedisConn;
@@ -596,7 +595,7 @@ impl StreamConsumer {
         metrics::consumed(&stream, &schema, outcome);
         if outcome != "dead_lettered" {
             #[expect(clippy::cast_precision_loss, reason = "Unix seconds fit f64 exactly")]
-            let now = Utc::now().timestamp() as f64;
+            let now = common::time::Instant::now().timestamp() as f64;
             metrics::gauge(metrics::LAST_APPLIED_TIMESTAMP_SECONDS, &stream, now);
         }
         Ok(None)
@@ -701,7 +700,7 @@ impl StreamConsumer {
         let Some(deadline) = self.config.unsupported_deadline else {
             return false;
         };
-        let now_ms = u64::try_from(Utc::now().timestamp_millis()).unwrap_or(0);
+        let now_ms = u64::try_from(common::time::Instant::now().timestamp_millis()).unwrap_or(0);
         let by_id = id_millis(id).map_or(Duration::ZERO, |ms| {
             Duration::from_millis(now_ms.saturating_sub(ms))
         });
@@ -739,7 +738,9 @@ impl StreamConsumer {
             .arg("reason")
             .arg(reason)
             .arg("failed_at")
-            .arg(crate::envelope::format_produced_at(Utc::now()))
+            .arg(crate::envelope::format_produced_at(
+                common::time::Instant::now(),
+            ))
             .arg("deliveries")
             .arg(deliveries.map_or_else(String::new, |d| d.to_string()))
             .arg("source_stream")
@@ -996,7 +997,7 @@ impl StreamConsumer {
             .arg(&self.config.group)
             .query_async(&mut self.conn)
             .await?;
-        let now = u64::try_from(Utc::now().timestamp_millis()).unwrap_or(0);
+        let now = u64::try_from(common::time::Instant::now().timestamp_millis()).unwrap_or(0);
         if let Value::Array(parts) = &summary
             && let Some(min_id) = parts.get(1).and_then(as_string)
             && let Some(ms) = id_millis(&min_id)
