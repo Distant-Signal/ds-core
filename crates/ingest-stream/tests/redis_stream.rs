@@ -1411,6 +1411,48 @@ async fn run_stops_on_shutdown_between_entries() {
     assert!(started.elapsed() < Duration::from_secs(3));
 }
 
+/// The start-up cursor of an entry an older build wrote, the golden
+/// fixture's fields as they were on the wire, by each of the ways a poller
+/// reads it.
+#[tokio::test]
+#[ignore = "needs Redis 7+ (REDIS_URL)"]
+async fn the_cursor_of_a_golden_entry_is_its_produced_at() {
+    use common::ingest::LastFetched as _;
+    use ingest_stream::envelope::format_produced_at;
+    use ingest_stream::snapshot::{SnapshotStream, cursor};
+
+    let mut scope = Scope::new();
+    let stream = scope.stream("tfl");
+    let golden: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/wire-v1-json.json")).unwrap();
+    let mut args = vec!["XADD", &stream, "*"];
+    for field in golden["fields"].as_array().unwrap() {
+        args.extend([field[0].as_str().unwrap(), field[1].as_str().unwrap()]);
+    }
+    let _: String = scope.cmd(&args);
+
+    let written = Some("2026-10-06T20:20:00.250Z".to_owned());
+    let client = redis::Client::open(admin_url()).unwrap();
+    let newest = cursor(&client, &stream).await.unwrap();
+    assert_eq!(newest.map(format_produced_at), written);
+
+    let sink = SnapshotStream::spawn(
+        client,
+        &stream,
+        SchemaId::new("tfl-line-status", 1).unwrap(),
+        "poller-tfl",
+        100,
+    );
+    let own = sink.last_produced_at().await.unwrap();
+    assert_eq!(own.map(format_produced_at), written);
+    assert!(sink.shutdown(Duration::from_secs(2)).await);
+
+    let conn = connect(&admin_url()).await;
+    let mut source = ingest_stream::stream_cursor(conn, stream.clone());
+    let fetched = source.last_fetched().await.unwrap().unwrap();
+    assert_eq!(fetched.timestamp_millis(), 1_791_318_000_250);
+}
+
 /// Plan 3c.2: a poller's `SnapshotStream`, under its own ACL user (here
 /// `poller-tfl` and `poller-tocs`), writes one snapshot as one entry whose
 /// body is the rows (today's HTTP body), and reads its `produced_at` back
