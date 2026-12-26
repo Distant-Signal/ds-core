@@ -36,7 +36,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use common::time::Instant;
 use ds_runtime::backoff::{Backoff, FailureStreak};
 use ds_runtime::redis_conn::RedisConn;
 use redis::RedisError;
@@ -354,7 +354,7 @@ pub async fn xadd_entry<C: redis::aio::ConnectionLike + Send>(
 pub async fn last_produced_at<C: redis::aio::ConnectionLike + Send>(
     conn: &mut C,
     stream: &str,
-) -> Result<Option<DateTime<Utc>>, RedisError> {
+) -> Result<Option<Instant>, RedisError> {
     let reply: redis::streams::StreamRangeReply = redis::cmd("XREVRANGE")
         .arg(stream)
         .arg("+")
@@ -382,7 +382,10 @@ where
     common::ingest::CursorSource::stream(move || {
         let mut conn = conn.clone();
         let stream = stream.clone();
-        async move { Ok(last_produced_at(&mut conn, &stream).await?) }
+        async move {
+            let at = last_produced_at(&mut conn, &stream).await?;
+            Ok(at.map(Into::into))
+        }
     })
 }
 

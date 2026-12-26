@@ -25,7 +25,7 @@ use std::pin::Pin;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use chrono::Utc;
+use common::time::{Instant, SignedDuration};
 use ds_runtime::backoff::Backoff;
 use ds_runtime::redis_auth::{redis_url_with_credentials, redis_url_with_password};
 use ds_runtime::redis_conn::RedisConn;
@@ -211,7 +211,7 @@ fn entry(key: &str) -> EncodedEntry {
         schema(),
         "test/pod",
         key,
-        Utc::now(),
+        Instant::now(),
         &serde_json::json!({ "key": key }),
     )
     .unwrap()
@@ -338,11 +338,16 @@ async fn produce_and_consume_round_trip_in_order() {
 
     // A three-part snapshot is written part by part, in order.
     let rows: Vec<u32> = (0..30).collect();
-    let parts =
-        ingest_stream::split_snapshot(&schema(), "test/pod", Utc::now(), "b1", &rows, 10, |c| {
-            serde_json::value::to_raw_value(c)
-        })
-        .unwrap();
+    let parts = ingest_stream::split_snapshot(
+        &schema(),
+        "test/pod",
+        Instant::now(),
+        "b1",
+        &rows,
+        10,
+        serde_json::value::to_raw_value,
+    )
+    .unwrap();
     let written = producer
         .submit(parts)
         .await
@@ -390,7 +395,7 @@ async fn produce_and_consume_round_trip_in_order() {
         use common::ingest::LastFetched as _;
         let mut source = ingest_stream::stream_cursor(conn.clone(), stream.clone());
         assert_eq!(source.kind(), "stream");
-        assert_eq!(source.last_fetched().await.unwrap(), Some(cursor));
+        assert_eq!(source.last_fetched().await.unwrap(), Some(cursor.into()));
         let mut missing = ingest_stream::stream_cursor(conn.clone(), scope.stream("missing"));
         assert_eq!(missing.last_fetched().await.unwrap(), None);
     }
@@ -1478,7 +1483,7 @@ async fn snapshot_streams_publish_under_the_pollers_acl_users() {
             100,
         );
         assert_eq!(sink.last_produced_at().await.unwrap(), None);
-        let at = chrono::DateTime::from_timestamp_millis(Utc::now().timestamp_millis()).unwrap();
+        let at = Instant::now().trunc_subsecs(3);
         let rows = vec![serde_json::json!({ "id": "x" })];
         sink.publish(&rows, at).await.unwrap();
         wait_until("the snapshot", || scope.xlen(&stream) == 1).await;
@@ -1497,10 +1502,7 @@ async fn snapshot_streams_publish_under_the_pollers_acl_users() {
     // do not count as this schema's cursor.
     let mut scope = Scope::new();
     let stream = scope.stream("ioi-gtfs");
-    let stations_at = chrono::DateTime::from_timestamp_millis(
-        (Utc::now() - chrono::TimeDelta::hours(1)).timestamp_millis(),
-    )
-    .unwrap();
+    let stations_at = (Instant::now() - SignedDuration::from_hours(1)).trunc_subsecs(3);
     let url = scope.acl_user("poller-irish-rail-gtfs");
     let samples = SnapshotStream::spawn(
         redis::Client::open(url.as_str()).unwrap(),
@@ -1519,7 +1521,7 @@ async fn snapshot_streams_publish_under_the_pollers_acl_users() {
     stations.publish(&["station"], stations_at).await.unwrap();
     wait_until("the stations snapshot", || scope.xlen(&stream) == 1).await;
     for i in 0..120_u64 {
-        samples.publish(&[i], Utc::now()).await.unwrap();
+        samples.publish(&[i], Instant::now()).await.unwrap();
         wait_until("a sample", || scope.xlen(&stream) == i + 2).await;
     }
     assert_eq!(
@@ -1554,7 +1556,7 @@ async fn a_transit_timetable_item_is_written_under_its_networks_user() {
         &stream,
         "poller-transit-schedule",
     );
-    let at = chrono::DateTime::from_timestamp_millis(Utc::now().timestamp_millis()).unwrap();
+    let at = Instant::now().trunc_subsecs(3);
     let schema = SchemaId::new("transit-timetable", 1).unwrap();
     let mut snapshot = Snapshot::new();
     for (kind, count) in [("lines", 3_u32), ("trips", 250)] {
@@ -1613,7 +1615,7 @@ async fn a_transit_timetable_item_is_written_under_its_networks_user() {
 
     // After a restart the feed guard reads its baseline back: the newest
     // commit, past newer entries of another schema (the situations).
-    let later = at + chrono::TimeDelta::seconds(1);
+    let later = at + SignedDuration::from_secs(1);
     let mut situations = Snapshot::new();
     situations
         .add(
