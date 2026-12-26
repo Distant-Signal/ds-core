@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.24.0 (2026-12-26)
+
+- Pin how a stream entry's time is read and written (#190)
+- Move ingest-stream from chrono to ds-time (#191)
+
+`ingest-stream` is the third shared crate to leave chrono. The stream entries on the wire do not change.
+
+**API** (breaking, hence a minor release): every `produced_at` and start-up cursor is a `ds_time::Instant` (`common::time::Instant`) instead of `chrono::DateTime<Utc>`:
+
+- `Envelope::produced_at`, `Envelope::new` and `from_raw`.
+- `split_snapshot`, `split_snapshot_capped`, `format_produced_at` and `parse_produced_at`.
+- `Snapshot::add` and `add_capped`, `SnapshotStream::publish`.
+- `cursor`, `SnapshotProducer::cursor`, `SnapshotStream::last_produced_at` and `last_produced_at`.
+
+`stream_cursor` still gives `common::ingest::CursorSource` chrono's time, until `common` moves.
+
+**Behaviour**: a leap second in a `produced_at` reads as the second before it, not the one after, and a time from 22:00:01Z on 30 December 9999 is refused, so the writer would dead-letter such an entry. No producer writes either: each `produced_at` is a service's own clock.
+
+**Consumers**:
+
+- **ds-ingest** needs a code change with the bump, in `ingest-writer`, `darwin-relay` and `full-coverage-consumer`.
+- **ds-pollers** needs one in the seven pollers that write a stream: `poller-tfl`, `poller-tocs`, `poller-ldbws`, `poller-transit-schedule`, `poller-nir-stations`, `poller-irish-rail-live` and `poller-irish-rail-gtfs`.
+- **ds-api** and **ds-workers** do not use the crate: only their tag moves.
+- **Deploy order**: any. A producer and the writer read each other's entries whichever moves first, and the same on a rollback.
+- **Schema gate**: a service still on v0.22.9 or older also takes up v0.22.10's migrations, so run `ds-migrate` v0.22.10 or later before deploying it on this core.
+
+**No migration. No grants change. No Redis ACL change.**
+
 ## v0.23.0 (2026-12-25)
 
 - Move trust-schema and ds-lines from chrono to ds-time (#188)
