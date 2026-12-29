@@ -192,7 +192,7 @@ exclusive-on-several-lines LTV lnwr-birmingham-crewe wmr-cross-city
 exclusive-on-several-lines LUT thameslink-bedford thameslink-rainham
 exclusive-on-several-lines LVC merseyrail-northern merseyrail-wirral
 exclusive-on-several-lines LVN southern-arun-valley thameslink-southern
-exclusive-on-several-lines LWS southern-coastway-east southern-seaford-branch
+exclusive-on-several-lines LWS southern-coastway-east southern-seaford-branch southern-wivelsfield-lewes
 exclusive-on-several-lines LWT greater-anglia-east-suffolk greater-anglia-wherry-lines
 exclusive-on-several-lines MAC wcml-manchester xc-manchester
 exclusive-on-several-lines MAI elizabeth-line gwr-marlow-branch gwr-thames-valley
