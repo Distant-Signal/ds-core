@@ -4929,7 +4929,9 @@ mod tests {
         // gaps this review added) also call at Stoke-on-Trent, each on its
         // own exclusive segment (different operators, different physical
         // approaches from each other and from the two lines above) -- two
-        // more independent ExclusiveSegment matches.
+        // more independent ExclusiveSegment matches. So does
+        // `northern-stoke-manchester.toml` (2026-12), Northern's stopping
+        // trains to Manchester.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -4948,6 +4950,7 @@ mod tests {
                 "xc-manchester".to_string(),
                 "emr-crewe-derby".to_string(),
                 "lnwr-stafford-crewe".to_string(),
+                "northern-stoke-manchester".to_string(),
             ])
         );
         for m in &matches {
@@ -7158,6 +7161,62 @@ mod tests {
         let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
         assert_eq!(matched_ids, HashSet::from(["tfw-marches".to_string()]));
         assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
+    }
+
+    #[test]
+    fn south_manchester_stations_are_on_their_lines() {
+        // Stations that were on no line until December 2026.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for (crs, operator, line, scope) in [
+            (
+                "SDB",
+                "NT",
+                "northern-crewe-manchester",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "CHU",
+                "NT",
+                "northern-crewe-manchester",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "CHU",
+                "NT",
+                "northern-stoke-manchester",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "WML",
+                "NT",
+                "northern-styal-line",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "HDG",
+                "NT",
+                "northern-styal-line",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "PYT",
+                "NT",
+                "northern-stoke-manchester",
+                MatchScope::ExclusiveSegment,
+            ),
+        ] {
+            let inc = incident(
+                "GAP-1",
+                "Signal failure",
+                "Trains may be delayed.",
+                &[operator],
+                &[crs],
+            );
+            let matches = lines_affected_by(&inc, &lines, &registry);
+            let found = matches.iter().find(|m| m.line.id == line);
+            assert_eq!(found.map(|m| m.scope), Some(scope), "{crs} on {line}");
+        }
     }
 
     // `tfw-shrewsbury-chester` (new file, 2026-09-21 real-world-sanity

@@ -1,0 +1,94 @@
+id = "northern-stoke-manchester"
+name = "Stoke-on-Trent to Manchester Line"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's stopping trains between Manchester Piccadilly, Macclesfield and
+# Stoke-on-Trent. The intercity lines on this track (wcml-manchester.toml,
+# xc-manchester.toml) pass its smaller stations, so Bramhall, Poynton, Adlington,
+# Prestbury and Congleton were on no line. Trains run about every hour.
+#
+# Manchester to Cheadle Hulme is a segment shared with northern-crewe-manchester.toml.
+# Levenshulme and Heaton Chapel are left out: these trains pass them. Longport,
+# between Kidsgrove and Stoke-on-Trent, is on emr-crewe-derby.toml.
+#
+# The sample stations are ones only these trains call at, so there is no
+# destination filter. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 94), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["BML", "PRB", "CNG"]
+match_keywords = ["Stoke-on-Trent to Manchester", "Manchester to Stoke-on-Trent"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "MAN"
+role = "terminus"
+segment = "northern-manchester-cheadle-hulme"
+# Manchester Piccadilly.
+
+[[stations]]
+crs = "SPT"
+role = "major"
+segment = "northern-manchester-cheadle-hulme"
+# Stockport.
+
+[[stations]]
+crs = "CHU"
+role = "junction"
+segment = "northern-manchester-cheadle-hulme"
+# Cheadle Hulme. The Crewe line leaves here.
+
+[[stations]]
+crs = "BML"
+role = "minor"
+segment = "northern-stoke-manchester"
+# Bramhall.
+
+[[stations]]
+crs = "PYT"
+role = "minor"
+segment = "northern-stoke-manchester"
+# Poynton.
+
+[[stations]]
+crs = "ADC"
+role = "minor"
+segment = "northern-stoke-manchester"
+# Adlington (Cheshire). Not Adlington (Lancashire), ADL, so "Adlington" alone
+# is not a match keyword.
+
+[[stations]]
+crs = "PRB"
+role = "minor"
+segment = "northern-stoke-manchester"
+# Prestbury.
+
+[[stations]]
+crs = "MAC"
+role = "major"
+segment = "northern-stoke-manchester"
+# Macclesfield.
+
+[[stations]]
+crs = "CNG"
+role = "minor"
+segment = "northern-stoke-manchester"
+# Congleton.
+
+[[stations]]
+crs = "KDG"
+role = "minor"
+segment = "northern-stoke-manchester"
+# Kidsgrove.
+
+[[stations]]
+crs = "SOT"
+role = "terminus"
+segment = "northern-stoke-manchester"
+# Stoke-on-Trent.
