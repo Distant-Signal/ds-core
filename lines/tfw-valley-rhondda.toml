@@ -168,20 +168,20 @@ segment = "tfw-valley-taff-trunk"
 # Taffs Well.
 
 [[stations]]
-crs = "TRF"
-tiploc = "TREFRST"
-role = "minor"
-segment = "tfw-valley-taff-trunk"
-# Treforest. See `tfw-valley-merthyr.toml`'s own note on this station for the
-# Treforest/Trefforest spelling variance disclosure.
-
-[[stations]]
 crs = "TRE"
 tiploc = "TRFRSTE"
 role = "minor"
 segment = "tfw-valley-taff-trunk"
 # Treforest Estate. See `tfw-valley-merthyr.toml`'s own note on this station
 # for the same spelling variance and its dual-TIPLOC row disclosure.
+
+[[stations]]
+crs = "TRF"
+tiploc = "TREFRST"
+role = "minor"
+segment = "tfw-valley-taff-trunk"
+# Treforest. See `tfw-valley-merthyr.toml`'s own note on this station for the
+# Treforest/Trefforest spelling variance disclosure.
 
 [[stations]]
 crs = "PPD"

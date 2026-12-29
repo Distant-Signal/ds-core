@@ -13452,6 +13452,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn chiltern_and_taff_stations_are_in_the_order_trains_call() {
+        // These neighbours were swapped until December 2026.
+        let lines = load_all_lines();
+        for (id, order) in [
+            (
+                "chiltern-main-line",
+                ["WRU", "DNM", "DGC", "GER", "SRG", "BCF", "HWY"].as_slice(),
+            ),
+            (
+                "chiltern-oxford",
+                ["WRU", "DNM", "DGC", "GER", "SRG", "BCF", "HWY"].as_slice(),
+            ),
+            (
+                "tfw-valley-merthyr",
+                ["TAF", "TRE", "TRF", "PPD"].as_slice(),
+            ),
+            (
+                "tfw-valley-rhondda",
+                ["TAF", "TRE", "TRF", "PPD"].as_slice(),
+            ),
+        ] {
+            let crs: Vec<&str> = lines[id].stations.iter().map(|s| s.crs.as_str()).collect();
+            assert!(
+                crs.windows(order.len()).any(|w| w == order),
+                "{id}: {crs:?}"
+            );
+        }
+    }
+
     // The Henbury Loop shares only the Bristol-Filton track with the Severn
     // Beach and Bristol to Gloucester lines: Brabazon is its own, Stapleton
     // Road reaches all three as a shared stretch, and Severn Beach proper

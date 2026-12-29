@@ -220,6 +220,16 @@ segment = "tfw-valley-taff-trunk"
 # Taffs Well.
 
 [[stations]]
+crs = "TRE"
+tiploc = "TRFRSTE"
+role = "minor"
+segment = "tfw-valley-taff-trunk"
+# Treforest Estate. Same spelling variance as Treforest below ("Trefforest
+# Estate" on railwaycodes.org.uk). Its railwaycodes.org.uk row also lists two
+# TIPLOC values, "TRFRSTE" and "TREFEST" -- the first is used here, the
+# second is not.
+
+[[stations]]
 crs = "TRF"
 tiploc = "TREFRST"
 role = "minor"
@@ -231,16 +241,6 @@ segment = "tfw-valley-taff-trunk"
 # railwaycodes.org.uk's own location-name column spells it "Trefforest"
 # (double "f", matching the town's Welsh-derived name). Both sources agree on
 # CRS and TIPLOC; only the display spelling differs.
-
-[[stations]]
-crs = "TRE"
-tiploc = "TRFRSTE"
-role = "minor"
-segment = "tfw-valley-taff-trunk"
-# Treforest Estate. Same spelling variance as Treforest above ("Trefforest
-# Estate" on railwaycodes.org.uk). Its railwaycodes.org.uk row also lists two
-# TIPLOC values, "TRFRSTE" and "TREFEST" -- the first is used here, the
-# second is not.
 
 [[stations]]
 crs = "PPD"

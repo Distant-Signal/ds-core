@@ -137,12 +137,12 @@ role = "minor"
 segment = "chiltern-oxford-approach"
 
 [[stations]]
-crs = "DGC"
+crs = "DNM"
 role = "minor"
 segment = "chiltern-oxford-approach"
 
 [[stations]]
-crs = "DNM"
+crs = "DGC"
 role = "minor"
 segment = "chiltern-oxford-approach"
 
@@ -152,12 +152,12 @@ role = "minor"
 segment = "chiltern-oxford-approach"
 
 [[stations]]
-crs = "BCF"
+crs = "SRG"
 role = "minor"
 segment = "chiltern-oxford-approach"
 
 [[stations]]
-crs = "SRG"
+crs = "BCF"
 role = "minor"
 segment = "chiltern-oxford-approach"
 

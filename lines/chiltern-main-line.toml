@@ -33,8 +33,8 @@ delay_threshold_minutes = 10
 # confirmed to sit on this exact route has now been added in true
 # geographic order. What's below is the now-complete Marylebone ->
 # Banbury list: Wembley Stadium, Sudbury & Harrow Road, Sudbury Hill
-# Harrow, Northolt Park, South Ruislip, West Ruislip, Denham Golf Club,
-# Denham, Gerrards Cross, Beaconsfield, Seer Green & Jordans, Saunderton,
+# Harrow, Northolt Park, South Ruislip, West Ruislip, Denham, Denham Golf
+# Club, Gerrards Cross, Seer Green & Jordans, Beaconsfield, Saunderton,
 # Princes Risborough, Haddenham & Thame Parkway — all confirmed served,
 # currently open, and genuinely on the Marylebone-Bicester North-Banbury
 # route (not only the separate Aylesbury route modelled in
@@ -119,12 +119,12 @@ role = "minor"
 segment = "chiltern-main-line"
 
 [[stations]]
-crs = "DGC"
+crs = "DNM"
 role = "minor"
 segment = "chiltern-main-line"
 
 [[stations]]
-crs = "DNM"
+crs = "DGC"
 role = "minor"
 segment = "chiltern-main-line"
 
@@ -134,12 +134,12 @@ role = "minor"
 segment = "chiltern-main-line"
 
 [[stations]]
-crs = "BCF"
+crs = "SRG"
 role = "minor"
 segment = "chiltern-main-line"
 
 [[stations]]
-crs = "SRG"
+crs = "BCF"
 role = "minor"
 segment = "chiltern-main-line"
 
