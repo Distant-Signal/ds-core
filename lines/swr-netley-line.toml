@@ -205,9 +205,8 @@ segment = "swr-netley-line"
 crs = "FRM"
 role = "major"
 segment = "swr-netley-line"
-# Fareham. Also a junction for SWR's own Eastleigh/Botley/Romsey-area
-# services (not modelled by any file yet) - a real, documented, still-open
-# gap, not addressed here.
+# Fareham. Also where SWR's trains via Eastleigh, Hedge End and Botley join:
+# swr-eastleigh-fareham.toml.
 
 [[stations]]
 crs = "PTC"

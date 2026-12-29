@@ -37,7 +37,7 @@ match_keywords = [
 # CRS/TIPLOC confirmed via Wikidata's "TIPLOC code" property for each
 # station.
 #
-# NOT added - touch rates here are all well under 50%, suggesting these are
+# NOT added in that audit - touch rates here are all well under 50%, suggesting these are
 # more likely a genuinely different/slower stopping service pattern than
 # this file's fast route, not a confirmed gap in this line's own coverage:
 #   New Milton / Christchurch (49% each), Pokesdown (47%), Totton (40%),
@@ -57,8 +57,24 @@ match_keywords = [
 # this route). Station order Poole - Wareham - Dorchester South - Weymouth
 # matches the line's own well-known real-world calling pattern. Wool,
 # Moreton and Upwey also sit on this stretch (all served, per National
-# Rail) but were not part of this task's brief and are left as a further,
+# Rail) but were not part of this task's brief and were left as a further,
 # smaller documented gap rather than guessed at.
+#
+# STOPPING STATIONS (2026-12-29): fourteen open stations on this route were on
+# no line at all (an incident at some of them matched through the pass-through file):
+#   - Esher, Hersham, Walton-on-Thames, Byfleet & New Haw (Surbiton to Woking)
+#     and Farnborough, Fleet, Winchfield, Hook (Woking to Basingstoke). They
+#     are on `swr-trunk-waterloo`: every line that uses this track shares it,
+#     the West of England line as far as Basingstoke included.
+#   - Branksome, Parkstone, Hamworthy, Holton Heath, Wool and Moreton (Dorset),
+#     on `swr-swml-south`.
+# With them, Weybridge, West Byfleet and Brookwood, which were only on other
+# lines: the same stopping trains call there.
+# Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026, and each station's Wikipedia article. Codes and that each
+# station is open: ORR Table 1410 (station usage, April 2025 to March 2026).
+# The stations still missing here (Micheldever, Shawford, Eastleigh, the New
+# Forest and Christchurch stops, Upwey) are each on another line.
 [[stations]]
 crs = "WAT"
 tiploc = "WATRLMN"
@@ -84,10 +100,76 @@ role = "junction"
 segment = "swr-trunk-waterloo"
 
 [[stations]]
+crs = "ESH"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Esher.
+
+[[stations]]
+crs = "HER"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Hersham.
+
+[[stations]]
+crs = "WAL"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Walton-on-Thames.
+
+[[stations]]
+crs = "WYB"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Weybridge. The Chertsey loop joins here (swr-chertsey-loop.toml).
+
+[[stations]]
+crs = "BFN"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Byfleet & New Haw.
+
+[[stations]]
+crs = "WBY"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# West Byfleet.
+
+[[stations]]
 crs = "WOK"
 tiploc = "WOKING"
 role = "junction"
 segment = "swr-trunk-waterloo"
+
+[[stations]]
+crs = "BKO"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Brookwood.
+
+[[stations]]
+crs = "FNB"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Farnborough (Main). Not Farnborough North (FNN) on the North Downs line.
+
+[[stations]]
+crs = "FLE"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Fleet.
+
+[[stations]]
+crs = "WNF"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Winchfield.
+
+[[stations]]
+crs = "HOK"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Hook.
 
 [[stations]]
 crs = "BSK"
@@ -141,10 +223,34 @@ role = "major"
 segment = "swr-swml-south"
 
 [[stations]]
+crs = "BSM"
+role = "minor"
+segment = "swr-swml-south"
+# Branksome.
+
+[[stations]]
+crs = "PKS"
+role = "minor"
+segment = "swr-swml-south"
+# Parkstone (Dorset).
+
+[[stations]]
 crs = "POO"
 tiploc = "POOLE"
 role = "minor"
 segment = "swr-swml-south"
+
+[[stations]]
+crs = "HAM"
+role = "minor"
+segment = "swr-swml-south"
+# Hamworthy.
+
+[[stations]]
+crs = "HOL"
+role = "minor"
+segment = "swr-swml-south"
+# Holton Heath.
 
 [[stations]]
 crs = "WRM"
@@ -152,6 +258,18 @@ role = "minor"
 segment = "swr-swml-south"
 # Wareham (Dorset). Added by the real-world-sanity review - see the
 # DATA-AUDIT SCOPE DECISION note above.
+
+[[stations]]
+crs = "WOO"
+role = "minor"
+segment = "swr-swml-south"
+# Wool.
+
+[[stations]]
+crs = "MTN"
+role = "minor"
+segment = "swr-swml-south"
+# Moreton (Dorset). Not Moreton (Merseyside), MRT.
 
 [[stations]]
 crs = "DCH"

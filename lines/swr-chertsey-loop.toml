@@ -53,8 +53,8 @@ operators = ["SW"]
 # SEGMENTS
 # ============================================================================
 #   [ -- entire swr-hounslow-loop.toml station list, reused verbatim -- ]
-#   ... - VIR | CHY - ASN - WYB
-#            junction  [--- swr-chertsey-branch ---]
+#   ... - VIR | CHY - ASN | WYB
+#      junction | swr-chertsey-branch | swr-trunk-waterloo
 #
 # This file reuses swr-hounslow-loop.toml's ENTIRE station list
 # (swr-trunk-waterloo, swr-windsor-lines, swr-hounslow-loop and, since the
@@ -94,19 +94,13 @@ match_keywords = ["Chertsey branch", "Chertsey line"]
 # The line's own real Wikipedia name plus one close variant. Grepped clean
 # against every other file's match_keywords - no collision.
 
-sample_stations = ["CHY", "ASN", "WYB"]
+sample_stations = ["CHY", "ASN"]
 # This file's own exclusive segment, past the Virginia Water junction - no
-# other line in the catalogue touches any of them.
+# other line in the catalogue touches either. Weybridge is not one: the main
+# line's stopping trains call there too (swr-south-west-main.toml).
 
-# No `destination_crs_filter`: this branch has a clean, unambiguous
-# advertised terminus (Weybridge, WYB, itself one of this file's own sample
-# stations - unlike swr-hounslow-loop.toml, this file's own exclusive
-# stations include a real destination), but a filter would only matter if
-# any of the sample stations were shared with another route, and none are
-# (see sample_stations above) - so, per swr-kingston-loop.toml's and
-# swr-chessington.toml's own precedent, the filter is skipped as buying
-# nothing while the mandatory `SW` operator filter already scopes the
-# sample correctly.
+# No `destination_crs_filter`: it would only matter if a sample station were
+# shared with another route, and neither is.
 
 # Commuter line, same tuning as its sibling swr-hounslow-loop.toml and the
 # rest of the SWR suburban siblings.
@@ -254,8 +248,6 @@ segment = "swr-chertsey-branch"
 [[stations]]
 crs = "WYB"
 role = "terminus"
-segment = "swr-chertsey-branch"
-# Weybridge. Also on the South West Main Line proper (a different physical
-# approach via Surbiton/Byfleet, not modelled by any file yet - a real,
-# separate gap; swr-south-west-main.toml's own station list does not reach
-# Weybridge, only Basingstoke and beyond) - no overlap to document today.
+segment = "swr-trunk-waterloo"
+# Weybridge, on the South West Main Line, which this branch joins here: the
+# shared segment swr-south-west-main.toml uses for it.

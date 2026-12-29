@@ -99,7 +99,7 @@ exclusive-on-several-lines EDG northern-liverpool-st-helens-wigan northern-liver
 exclusive-on-several-lines ELD southern-brighton-main-line thameslink-southern
 exclusive-on-several-lines ELS thameslink-bedford thameslink-rainham
 exclusive-on-several-lines ELY emr-regional great-northern-kings-lynn greater-anglia-breckland-line xc-stansted
-exclusive-on-several-lines ESL swr-romsey-salisbury xc-south-coast
+exclusive-on-several-lines ESL swr-eastleigh-fareham swr-romsey-salisbury xc-south-coast
 exclusive-on-several-lines ESM greater-anglia-west-anglia xc-stansted
 exclusive-on-several-lines EUS lnwr-birmingham-crewe lnwr-euston-tring overground-lioness
 exclusive-on-several-lines EYN southeastern-maidstone-east thameslink-southern
@@ -109,6 +109,7 @@ exclusive-on-several-lines FKC southeastern-highspeed southeastern-main-line
 exclusive-on-several-lines FKK lumo scotrail-central-belt
 exclusive-on-several-lines FKW southeastern-highspeed southeastern-main-line
 exclusive-on-several-lines FOD southern-arun-valley southern-coastway-west
+exclusive-on-several-lines FRM swr-eastleigh-fareham swr-netley-line
 exclusive-on-several-lines FTN southern-coastway-west swr-netley-line swr-portsmouth-direct
 exclusive-on-several-lines GBL emr-lincoln-peterborough northern-sheffield-lincoln
 exclusive-on-several-lines GER chiltern-main-line chiltern-oxford

@@ -31,16 +31,15 @@ match_keywords = ["Portsmouth Direct", "Portsmouth line"]
 # CRS/TIPLOC confirmed via railwaycodes.org.uk and Wikidata's "TIPLOC code"
 # property for each station.
 #
-# NOT added - confidence too low to confirm these are a genuine, currently
-# calling-at pattern rather than a rarer/historical one, per this
-# catalogue's two-source sourcing bar:
-#   - Worplesdon (WPL): 29%, between Woking and Guildford.
-#   - Milford (MLF) / Witley (WTY): 43% each, between Godalming and
-#     Haslemere.
-#   - Bedhampton (BDH): 28%, between Havant and Hilsea.
-# These are left for a future task with either more journey-level source
-# data or a working non-Wikipedia timetable source to confirm one way or
-# the other, rather than guessed at here.
+# ADDED (2026-12-29), having been left out of that audit for want of a second
+# source, and on no other line:
+#   - Worplesdon (WPL), between Woking and Guildford.
+#   - Milford (MLF) and Witley (WTY), between Godalming and Haslemere.
+# Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026, and each station's Wikipedia article. Codes and that each
+# station is open: ORR Table 1410 (station usage, April 2025 to March 2026).
+# Still not added: Bedhampton (BDH), between Havant and Hilsea, which is on
+# southern-coastway-west.toml.
 [[stations]]
 crs = "WAT"
 tiploc = "WATRLMN"
@@ -72,6 +71,12 @@ role = "junction"
 segment = "swr-trunk-waterloo"
 
 [[stations]]
+crs = "WPL"
+role = "minor"
+segment = "swr-portsmouth-direct"
+# Worplesdon.
+
+[[stations]]
 crs = "GLD"
 tiploc = "GUILDFD"
 role = "major"
@@ -88,6 +93,18 @@ crs = "GOD"
 tiploc = "GDLMING"
 role = "minor"
 segment = "swr-portsmouth-direct"
+
+[[stations]]
+crs = "MLF"
+role = "minor"
+segment = "swr-portsmouth-direct"
+# Milford (Surrey).
+
+[[stations]]
+crs = "WTY"
+role = "minor"
+segment = "swr-portsmouth-direct"
+# Witley.
 
 [[stations]]
 crs = "HSL"
