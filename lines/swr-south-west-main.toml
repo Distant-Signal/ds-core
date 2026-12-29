@@ -43,9 +43,11 @@ match_keywords = [
 #   New Milton / Christchurch (49% each), Pokesdown (47%), Totton (40%),
 #   Sway / Hinton Admiral (36% each), Ashurst New Forest (33%), Eastleigh
 #   (28%), Shawford (25%), Beaulieu Road (12%), St Denys (9%), Swaythling
-#   (6%), Redbridge (3%). Left for a future task to confirm (or model as a
-#   separate stopping-service line) with dedicated research, rather than
-#   guessed at here.
+#   (6%), Redbridge (3%).
+#
+# ADDED 2026-12-29, with Vauxhall, Earlsfield, Micheldever and Upwey: all of
+# those but Redbridge, St Denys and Swaythling. The last two wait until
+# swr-romsey-salisbury.toml lists them, or its trains would fit this line best.
 #
 # REAL-WORLD-SANITY REVIEW ADDITION: this file previously jumped straight
 # from Poole to Weymouth, skipping Wareham and Dorchester South - both
@@ -73,8 +75,6 @@ match_keywords = [
 # Order and services: Network Rail's electronic National Rail Timetable,
 # December 2026, and each station's Wikipedia article. Codes and that each
 # station is open: ORR Table 1410 (station usage, April 2025 to March 2026).
-# The stations still missing here (Micheldever, Shawford, Eastleigh, the New
-# Forest and Christchurch stops, Upwey) are each on another line.
 [[stations]]
 crs = "WAT"
 tiploc = "WATRLMN"
@@ -82,10 +82,23 @@ role = "terminus"
 segment = "swr-trunk-waterloo"
 
 [[stations]]
+crs = "VXH"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Vauxhall. Only the stopping trains to Woking and beyond call here and at
+# Earlsfield.
+
+[[stations]]
 crs = "CLJ"
 tiploc = "CLPHMJ1"
 role = "junction"
 segment = "swr-trunk-waterloo"
+
+[[stations]]
+crs = "EAD"
+role = "minor"
+segment = "swr-trunk-waterloo"
+# Earlsfield.
 
 [[stations]]
 crs = "WIM"
@@ -184,10 +197,33 @@ segment = "swr-basingstoke-junction"
 # `swr-brockenhurst-junction`.
 
 [[stations]]
+crs = "MIC"
+role = "minor"
+segment = "swr-swml-south"
+# Micheldever. This and the other stops below without a longer note were added
+# 2026-12-29: this line's own stopping trains call at them, and until then they
+# were only on xc-south-coast.toml, whose trains pass them, or on branch
+# lines. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Tables 152 and 154), and each station's Wikipedia article.
+
+[[stations]]
 crs = "WIN"
 tiploc = "WNCHSTR"
 role = "major"
 segment = "swr-swml-south"
+
+[[stations]]
+crs = "SHW"
+role = "minor"
+segment = "swr-swml-south"
+# Shawford.
+
+[[stations]]
+crs = "ESL"
+role = "major"
+segment = "swr-swml-south"
+# Eastleigh. The lines to Fareham and Romsey leave here on segments of their
+# own, so this is station overlap only.
 
 [[stations]]
 crs = "SOA"
@@ -200,6 +236,26 @@ crs = "SOU"
 tiploc = "SOTON"
 role = "major"
 segment = "swr-swml-south"
+
+[[stations]]
+crs = "TTN"
+role = "minor"
+segment = "swr-swml-south"
+# Totton. Millbrook and Redbridge, between Southampton and here, are left out:
+# the Romsey trains serve them (swr-romsey-salisbury.toml), and at most two of
+# this line's trains a day.
+
+[[stations]]
+crs = "ANF"
+role = "minor"
+segment = "swr-swml-south"
+# Ashurst New Forest.
+
+[[stations]]
+crs = "BEU"
+role = "minor"
+segment = "swr-swml-south"
+# Beaulieu Road.
 
 # UPDATE (SWR suburban-gap batch): role corrected from "minor" to
 # "junction", and segment changed from `swr-swml-south` to a new, narrower
@@ -215,6 +271,36 @@ crs = "BCU"
 tiploc = "BKNHRST"
 role = "junction"
 segment = "swr-brockenhurst-junction"
+
+[[stations]]
+crs = "SWY"
+role = "minor"
+segment = "swr-swml-south"
+# Sway.
+
+[[stations]]
+crs = "NWM"
+role = "minor"
+segment = "swr-swml-south"
+# New Milton.
+
+[[stations]]
+crs = "HNA"
+role = "minor"
+segment = "swr-swml-south"
+# Hinton Admiral.
+
+[[stations]]
+crs = "CHR"
+role = "minor"
+segment = "swr-swml-south"
+# Christchurch.
+
+[[stations]]
+crs = "POK"
+role = "minor"
+segment = "swr-swml-south"
+# Pokesdown.
 
 [[stations]]
 crs = "BMH"
@@ -277,6 +363,13 @@ role = "minor"
 segment = "swr-swml-south"
 # Dorchester South. Distinct from Dorchester West (DCW), on the separate
 # Heart of Wessex line - see the note above.
+
+[[stations]]
+crs = "UPW"
+role = "minor"
+segment = "swr-swml-south"
+# Upwey. Also on gwr-heart-of-wessex.toml, whose trains join this track at
+# Dorchester; that file keeps its own segment.
 
 [[stations]]
 crs = "WEY"

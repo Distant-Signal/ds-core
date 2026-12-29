@@ -1351,6 +1351,69 @@ mod tests {
         assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
     }
 
+    #[test]
+    fn south_west_main_line_stopping_stations_are_on_it() {
+        // Its own stopping trains call at these: until December 2026 only other
+        // lines listed them.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for (crs, operator, line, scope) in [
+            (
+                "VXH",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "EAD",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "MIC",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "ESL",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "TTN",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "CHR",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "UPW",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::ExclusiveSegment,
+            ),
+        ] {
+            let inc = incident(
+                "GAP-1",
+                "Signal failure",
+                "Trains may be delayed.",
+                &[operator],
+                &[crs],
+            );
+            let matches = lines_affected_by(&inc, &lines, &registry);
+            let found = matches.iter().find(|m| m.line.id == line);
+            assert_eq!(found.map(|m| m.scope), Some(scope), "{crs} on {line}");
+        }
+    }
+
     // --- SWR suburban corridor (lines/swr-kingston-loop.toml,
     // lines/swr-chessington.toml) -----------------------------------------
     //

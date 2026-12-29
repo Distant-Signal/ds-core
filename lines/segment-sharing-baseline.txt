@@ -9,6 +9,7 @@ exclusive-on-several-lines ACG chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines AFK southeastern-canterbury-west southeastern-highspeed southeastern-maidstone-east southeastern-main-line southern-marshlink
 exclusive-on-several-lines ALF emr-regional northern-erewash-valley
 exclusive-on-several-lines ALM cross-country lner-ecml tpe-borders
+exclusive-on-several-lines ANF swr-south-west-main xc-south-coast
 exclusive-on-several-lines ANL scotrail-maryhill scotrail-north-clyde
 exclusive-on-several-lines APF gwr-thames-valley xc-south-coast
 exclusive-on-several-lines ASG emr-crewe-derby lnwr-stafford-crewe
@@ -25,6 +26,7 @@ exclusive-on-several-lines BCZ thameslink-bedford thameslink-rainham
 exclusive-on-several-lines BDI grand-central-bradford northern-calder-valley
 exclusive-on-several-lines BDM lnwr-marston-vale-line thameslink-bedford
 exclusive-on-several-lines BEE emr-crewe-derby emr-derwent-valley emr-midland-main-line xc-cardiff
+exclusive-on-several-lines BEU swr-south-west-main xc-south-coast
 exclusive-on-several-lines BEV hull-trains northern-hull-scarborough
 exclusive-on-several-lines BGN gwr-south-wales tfw-maesteg tfw-vale-of-glamorgan
 exclusive-on-several-lines BHI lnwr-birmingham-crewe wcml-birmingham xc-south-coast
@@ -57,6 +59,7 @@ exclusive-on-several-lines CDS southern-brighton-main-line thameslink-southern
 exclusive-on-several-lines CGM hull-trains northern-hull-scarborough
 exclusive-on-several-lines CHD cross-country northern-erewash-valley
 exclusive-on-several-lines CHO gwr-thames-valley xc-south-coast
+exclusive-on-several-lines CHR swr-south-west-main xc-south-coast
 exclusive-on-several-lines CLE emr-barton-line emr-derwent-valley tpe-south
 exclusive-on-several-lines CLJ overground-windrush southern-brighton-main-line southern-oxted-uckfield
 exclusive-on-several-lines CMB great-northern-kings-lynn greater-anglia-breckland-line greater-anglia-west-anglia
@@ -100,7 +103,7 @@ exclusive-on-several-lines EDY northern-styal-line tfw-chester-manchester
 exclusive-on-several-lines ELD southern-brighton-main-line thameslink-southern
 exclusive-on-several-lines ELS thameslink-bedford thameslink-rainham
 exclusive-on-several-lines ELY emr-regional great-northern-kings-lynn greater-anglia-breckland-line xc-stansted
-exclusive-on-several-lines ESL swr-eastleigh-fareham swr-romsey-salisbury xc-south-coast
+exclusive-on-several-lines ESL swr-eastleigh-fareham swr-romsey-salisbury swr-south-west-main xc-south-coast
 exclusive-on-several-lines ESM greater-anglia-west-anglia xc-stansted
 exclusive-on-several-lines EUS lnwr-birmingham-crewe lnwr-euston-tring overground-lioness
 exclusive-on-several-lines EYN southeastern-maidstone-east thameslink-southern
@@ -139,6 +142,7 @@ exclusive-on-several-lines HGS southeastern-hastings-line southern-coastway-east
 exclusive-on-several-lines HGT lner-leeds northern-harrogate-line
 exclusive-on-several-lines HIA lnwr-birmingham-crewe wcml-birmingham
 exclusive-on-several-lines HLS southern-coastway-west swr-netley-line swr-portsmouth-direct
+exclusive-on-several-lines HNA swr-south-west-main xc-south-coast
 exclusive-on-several-lines HNX merseyrail-northern northern-liverpool-warrington-manchester
 exclusive-on-several-lines HOR southern-brighton-main-line thameslink-southern
 exclusive-on-several-lines HOW hull-trains lner-hull northern-leeds-selby tpe-north-hull
@@ -205,6 +209,7 @@ exclusive-on-several-lines MCV northern-calder-valley tpe-north tpe-north-hull t
 exclusive-on-several-lines MHM southern-brighton-main-line thameslink-southern
 exclusive-on-several-lines MHS northern-wakefield-line tpe-south
 exclusive-on-several-lines MIA northern-styal-line tfw-chester-manchester tpe-anglo-scottish tpe-north-scarborough tpe-north-teesside
+exclusive-on-several-lines MIC swr-south-west-main xc-south-coast
 exclusive-on-several-lines MIL thameslink-bedford thameslink-rainham
 exclusive-on-several-lines MIR grand-central-bradford northern-huddersfield tpe-north-wakefield
 exclusive-on-several-lines MKT greater-anglia-gainsborough-line greater-anglia-main-line
@@ -231,6 +236,7 @@ exclusive-on-several-lines NTR grand-central lner-ecml tpe-north-teesside
 exclusive-on-several-lines NUN lnwr-birmingham-crewe wmr-nuneaton-coventry xc-stansted
 exclusive-on-several-lines NWD overground-windrush southern-metro-crystal-palace
 exclusive-on-several-lines NWE greater-anglia-west-anglia xc-stansted
+exclusive-on-several-lines NWM swr-south-west-main xc-south-coast
 exclusive-on-several-lines NWP gwr-south-wales tfw-ebbw-vale tfw-marches xc-cardiff
 exclusive-on-several-lines OLF gwr-heart-of-wessex gwr-main-line gwr-wessex-main
 exclusive-on-several-lines OLT chiltern-main-line wmr-snow-hill
@@ -254,6 +260,7 @@ exclusive-on-several-lines PMH southern-coastway-west swr-netley-line swr-portsm
 exclusive-on-several-lines PMR overground-windrush southern-metro-crystal-palace thameslink-southern
 exclusive-on-several-lines PMS southern-coastway-west swr-netley-line swr-portsmouth-direct
 exclusive-on-several-lines PMT scotrail-central-belt scotrail-stirling-dunblane
+exclusive-on-several-lines POK swr-south-west-main xc-south-coast
 exclusive-on-several-lines PRE northern-blackpool northern-blackpool-south northern-east-lancashire northern-ormskirk tpe-anglo-scottish
 exclusive-on-several-lines PRR chiltern-aylesbury chiltern-main-line chiltern-oxford
 exclusive-on-several-lines PTH scotrail-glasgow-aberdeen scotrail-highland-main-line
@@ -292,6 +299,7 @@ exclusive-on-several-lines SGB wcml-birmingham wmr-snow-hill xc-manchester
 exclusive-on-several-lines SGR southeastern-bexleyheath southeastern-north-kent thameslink-rainham
 exclusive-on-several-lines SHF cross-country northern-hope-valley northern-sheffield-lincoln northern-wakefield-line tpe-south
 exclusive-on-several-lines SHR tfw-cambrian tfw-shrewsbury-chester
+exclusive-on-several-lines SHW swr-south-west-main xc-south-coast
 exclusive-on-several-lines SJP gwr-avocet-line swr-west-of-england
 exclusive-on-several-lines SLB northern-tees-valley tpe-north-teesside
 exclusive-on-several-lines SLO elizabeth-line gwr-thames-valley gwr-windsor-branch
@@ -323,6 +331,7 @@ exclusive-on-several-lines SUD chiltern-main-line chiltern-oxford
 exclusive-on-several-lines SUN grand-central northern-durham-coast
 exclusive-on-several-lines SVG great-northern-suburban hull-trains lumo
 exclusive-on-several-lines SWM southeastern-north-kent thameslink-rainham
+exclusive-on-several-lines SWY swr-south-west-main xc-south-coast
 exclusive-on-several-lines SXY emr-lincoln-peterborough northern-sheffield-lincoln
 exclusive-on-several-lines SYB northern tpe-north-hull tpe-north-wakefield
 exclusive-on-several-lines TAC gwr-cherwell-valley xc-south-coast
@@ -338,11 +347,13 @@ exclusive-on-several-lines TRO gwr-heart-of-wessex gwr-transwilts gwr-wessex-mai
 exclusive-on-several-lines TRU gwr-cornish-main-line gwr-maritime-line
 exclusive-on-several-lines TTF emr-regional greater-anglia-breckland-line
 exclusive-on-several-lines TTH southern-metro-sutton southern-west-london
+exclusive-on-several-lines TTN swr-south-west-main xc-south-coast
 exclusive-on-several-lines TUH southern-metro-crystal-palace thameslink-southern
 exclusive-on-several-lines TWY elizabeth-line gwr-henley-branch gwr-thames-valley
 exclusive-on-several-lines TYS chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines UNI wmr-cross-city wmr-malvern-line
 exclusive-on-several-lines UPM c2c overground-liberty
+exclusive-on-several-lines UPW gwr-heart-of-wessex swr-south-west-main
 exclusive-on-several-lines URM northern-liverpool-warrington-manchester tpe-south
 exclusive-on-several-lines VIC southern-brighton-main-line southern-oxted-uckfield
 exclusive-on-several-lines WAC emr-regional northern-liverpool-warrington-manchester tpe-south
