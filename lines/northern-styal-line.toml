@@ -1,0 +1,86 @@
+id = "northern-styal-line"
+name = "Styal Line (Manchester - Manchester Airport - Wilmslow)"
+mode = "national-rail"
+category = "commuter"
+operators = ["NT"]
+
+# Northern's trains between Manchester Piccadilly and Manchester Airport, and
+# on by way of Styal to Wilmslow. Other lines run to the airport
+# (tfw-chester-manchester.toml and the TransPennine ones) but pass these
+# stations, so Mauldeth Road, Burnage, Gatley, Heald Green and Styal were on no
+# line.
+#
+# It ends at Wilmslow, on a segment shared with northern-crewe-manchester.toml.
+# Trains between Crewe and the airport fit that line best, and the few that run
+# on through the airport to Piccadilly fit this one best. Each line names the
+# other in `trunk_for`, so both kinds are own trains of both lines.
+#
+# Trains come from Crewe, Liverpool, Preston, Blackpool, Barrow and central
+# Manchester, and all of them use this line, so there is no destination filter.
+# TransPennine Express also calls at Gatley on Sundays, but its airport trains
+# have lines of their own. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Tables 85, 90, 93 and 102), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["MAU", "HDG", "SYA"]
+match_keywords = ["Styal line"]
+trunk_for = ["northern-crewe-manchester"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "MAN"
+role = "terminus"
+segment = "northern-styal-line"
+# Manchester Piccadilly.
+
+[[stations]]
+crs = "MAU"
+role = "minor"
+segment = "northern-styal-line"
+# Mauldeth Road.
+
+[[stations]]
+crs = "BNA"
+role = "minor"
+segment = "northern-styal-line"
+# Burnage.
+
+[[stations]]
+crs = "EDY"
+role = "minor"
+segment = "northern-styal-line"
+# East Didsbury.
+
+[[stations]]
+crs = "GTY"
+role = "minor"
+segment = "northern-styal-line"
+# Gatley.
+
+[[stations]]
+crs = "HDG"
+role = "minor"
+segment = "northern-styal-line"
+# Heald Green.
+
+[[stations]]
+crs = "MIA"
+role = "major"
+segment = "northern-styal-line"
+# Manchester Airport, on its own spur: trains going on to Styal turn back here.
+
+[[stations]]
+crs = "SYA"
+role = "minor"
+segment = "northern-styal-line"
+# Styal.
+
+[[stations]]
+crs = "WML"
+role = "junction"
+segment = "northern-wilmslow-junction"
+# Wilmslow. Where this line joins the one from Stockport to Crewe.

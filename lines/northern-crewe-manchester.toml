@@ -1,0 +1,116 @@
+id = "northern-crewe-manchester"
+name = "Crewe to Manchester Line (via Stockport)"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's stopping trains between Manchester Piccadilly, Alderley Edge and
+# Crewe. The intercity lines on this track (wcml-manchester.toml and others)
+# pass most of its stations, so Cheadle Hulme, Handforth, Alderley Edge,
+# Chelford, Goostrey, Holmes Chapel and Sandbach were on no line.
+#
+# Segments:
+#   MAN - LVM - HTC - SPT - CHU | HTH | WML | ALD - CEL - GTR - HCH - SDB - CRE
+#   [----------- (1) ----------]  (2)   (3)   [------------- (2) ------------]
+#   (1) northern-manchester-cheadle-hulme, shared with northern-stoke-manchester.toml,
+#       which turns off after Cheadle Hulme
+#   (2) northern-crewe-manchester, this line's own
+#   (3) northern-wilmslow-junction, where northern-styal-line.toml joins
+# The intercity lines and the Buxton and Mid-Cheshire lines keep their own
+# segment names on the stations they also list, as they do between themselves.
+#
+# Northern's Crewe - Manchester Airport trains run over this line as far as
+# Wilmslow, then over the Styal line. The few that go on to Piccadilly fit the
+# Styal line best; `trunk_for` keeps them this line's own too.
+#
+# The sample stations are ones only Northern's trains on this line call at, so
+# there is no destination filter. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 93), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["HTH", "ALD", "SDB"]
+match_keywords = ["Crewe to Manchester", "Manchester to Crewe"]
+trunk_for = ["northern-styal-line"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "MAN"
+role = "terminus"
+segment = "northern-manchester-cheadle-hulme"
+# Manchester Piccadilly.
+
+[[stations]]
+crs = "LVM"
+role = "minor"
+segment = "northern-manchester-cheadle-hulme"
+# Levenshulme.
+
+[[stations]]
+crs = "HTC"
+role = "minor"
+segment = "northern-manchester-cheadle-hulme"
+# Heaton Chapel.
+
+[[stations]]
+crs = "SPT"
+role = "major"
+segment = "northern-manchester-cheadle-hulme"
+# Stockport.
+
+[[stations]]
+crs = "CHU"
+role = "junction"
+segment = "northern-manchester-cheadle-hulme"
+# Cheadle Hulme. The Stoke-on-Trent line leaves here.
+
+[[stations]]
+crs = "HTH"
+role = "minor"
+segment = "northern-crewe-manchester"
+# Handforth.
+
+[[stations]]
+crs = "WML"
+role = "junction"
+segment = "northern-wilmslow-junction"
+# Wilmslow. The Styal line joins here.
+
+[[stations]]
+crs = "ALD"
+role = "minor"
+segment = "northern-crewe-manchester"
+# Alderley Edge.
+
+[[stations]]
+crs = "CEL"
+role = "minor"
+segment = "northern-crewe-manchester"
+# Chelford.
+
+[[stations]]
+crs = "GTR"
+role = "minor"
+segment = "northern-crewe-manchester"
+# Goostrey.
+
+[[stations]]
+crs = "HCH"
+role = "minor"
+segment = "northern-crewe-manchester"
+# Holmes Chapel.
+
+[[stations]]
+crs = "SDB"
+role = "minor"
+segment = "northern-crewe-manchester"
+# Sandbach.
+
+[[stations]]
+crs = "CRE"
+role = "terminus"
+segment = "northern-crewe-manchester"
+# Crewe.
