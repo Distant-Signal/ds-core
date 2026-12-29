@@ -1,0 +1,104 @@
+id = "northern-hull-york"
+name = "Hull to York Line (via Selby)"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's Hull - York trains by way of Selby and Sherburn-in-Elmet, about
+# every hour, some of them to and from Bridlington. Sherburn-in-Elmet was on
+# no line. northern-leeds-selby.toml covers Hull to Selby but goes on to Leeds.
+#
+# Segments:
+#   HUL - HES - FRY - BUH - GBD | HOW - WRS - SBY | SIE | CHF - ULL - YRK
+#   [----------- (1) ----------]  [----- (2) ----]  (3)  [----- (4) ----]
+#   (1) northern-gilberdyke-hull-trunk, shared with northern-leeds-selby.toml and
+#       northern-doncaster-hull.toml
+#   (2) northern-selby-gilberdyke, shared with the first of those
+#   (3) northern-sherburn-church-fenton, shared with northern-sheffield-york.toml
+#   (4) northern-leeds-york, shared with that line and northern-leeds-york.toml
+# Broomfleet and Eastrington are left out: these trains hardly ever call there.
+#
+# Most trains at Sherburn-in-Elmet are this line's, so it is the sample
+# station. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 22), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["SIE"]
+match_keywords = ["Hull to York", "York to Hull"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "HUL"
+role = "terminus"
+segment = "northern-gilberdyke-hull-trunk"
+# Hull Paragon Interchange.
+
+[[stations]]
+crs = "HES"
+role = "minor"
+segment = "northern-gilberdyke-hull-trunk"
+# Hessle.
+
+[[stations]]
+crs = "FRY"
+role = "minor"
+segment = "northern-gilberdyke-hull-trunk"
+# Ferriby.
+
+[[stations]]
+crs = "BUH"
+role = "major"
+segment = "northern-gilberdyke-hull-trunk"
+# Brough.
+
+[[stations]]
+crs = "GBD"
+role = "junction"
+segment = "northern-gilberdyke-hull-trunk"
+# Gilberdyke. The line from Goole joins here.
+
+[[stations]]
+crs = "HOW"
+role = "minor"
+segment = "northern-selby-gilberdyke"
+# Howden.
+
+[[stations]]
+crs = "WRS"
+role = "minor"
+segment = "northern-selby-gilberdyke"
+# Wressle.
+
+[[stations]]
+crs = "SBY"
+role = "junction"
+segment = "northern-selby-gilberdyke"
+# Selby. The line to Leeds leaves here.
+
+[[stations]]
+crs = "SIE"
+role = "junction"
+segment = "northern-sherburn-church-fenton"
+# Sherburn-in-Elmet. The line from Pontefract joins just south of here.
+
+[[stations]]
+crs = "CHF"
+role = "junction"
+segment = "northern-leeds-york"
+# Church Fenton.
+
+[[stations]]
+crs = "ULL"
+role = "minor"
+segment = "northern-leeds-york"
+# Ulleskelf.
+
+[[stations]]
+crs = "YRK"
+role = "terminus"
+segment = "northern-leeds-york"
+# York.

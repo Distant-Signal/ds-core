@@ -2118,6 +2118,7 @@ mod tests {
     // lincoln.toml` also calls at Worksop (its own `northern-sheffield-
     // lincoln` segment, a different name) - a genuine station overlap, not
     // a shared trunk, so both now match independently as ExclusiveSegment.
+    // `northern-brigg-line.toml` (2026-12) calls here too, in the same way.
     #[test]
     fn emr_robin_hood_worksop_incident_stays_on_its_own_line() {
         let lines = load_all_lines();
@@ -2136,6 +2137,7 @@ mod tests {
             HashSet::from([
                 "emr-robin-hood".to_string(),
                 "northern-sheffield-lincoln".to_string(),
+                "northern-brigg-line".to_string(),
             ])
         );
         for m in &matches {
@@ -2968,6 +2970,9 @@ mod tests {
         // hull.toml` (new, split out of tpe-north.toml) also calls at Selby
         // on its own exclusive `tpe-north-hull` segment - a fourth
         // independent ExclusiveSegment match.
+        //
+        // `northern-hull-york.toml` (2026-12) runs over the same track as
+        // `northern-leeds-selby.toml` here, so those two share a segment.
         let inc = incident(
             "LNER-4",
             "Signal failure at Selby",
@@ -2983,16 +2988,17 @@ mod tests {
                 "lner-hull".to_string(),
                 "hull-trains".to_string(),
                 "northern-leeds-selby".to_string(),
+                "northern-hull-york".to_string(),
                 "tpe-north-hull".to_string(),
             ])
         );
         for m in &matches {
-            assert_eq!(
-                m.scope,
-                MatchScope::ExclusiveSegment,
-                "{} should be ExclusiveSegment",
-                m.line.id
-            );
+            let scope = if m.line.id.starts_with("northern-") {
+                MatchScope::SharedSegment
+            } else {
+                MatchScope::ExclusiveSegment
+            };
+            assert_eq!(m.scope, scope, "{}", m.line.id);
         }
     }
 
@@ -3513,6 +3519,9 @@ mod tests {
         //
         // `tpe-north-hull.toml` calls at Howden too (a few TransPennine
         // trains a day), on its own `tpe-north-hull` segment: a fourth.
+        //
+        // `northern-hull-york.toml` (2026-12) runs over the same track as
+        // `northern-leeds-selby.toml` here, so those two share a segment.
         let inc = incident(
             "HT-1",
             "Signal failure at Howden",
@@ -3528,16 +3537,17 @@ mod tests {
                 "hull-trains".to_string(),
                 "lner-hull".to_string(),
                 "northern-leeds-selby".to_string(),
+                "northern-hull-york".to_string(),
                 "tpe-north-hull".to_string(),
             ])
         );
         for m in &matches {
-            assert_eq!(
-                m.scope,
-                MatchScope::ExclusiveSegment,
-                "{} should be ExclusiveSegment",
-                m.line.id
-            );
+            let scope = if m.line.id.starts_with("northern-") {
+                MatchScope::SharedSegment
+            } else {
+                MatchScope::ExclusiveSegment
+            };
+            assert_eq!(m.scope, scope, "{}", m.line.id);
         }
     }
 
@@ -3733,6 +3743,7 @@ mod tests {
     // physical overlap, materially different calling pattern - see either
     // file's own ruling comment). So this incident now also matches both,
     // independently ExclusiveSegment.
+    // `northern-brigg-line.toml` (2026-12) calls here too, in the same way.
     #[test]
     fn tpe_south_exclusive_segment_incident_does_not_propagate() {
         let lines = load_all_lines();
@@ -3752,6 +3763,7 @@ mod tests {
                 "tpe-south".to_string(),
                 "emr-barton-line".to_string(),
                 "emr-derwent-valley".to_string(),
+                "northern-brigg-line".to_string(),
             ])
         );
         for m in &matches {
@@ -12548,6 +12560,69 @@ mod tests {
             by_id.get("northern-mid-cheshire"),
             Some(&MatchScope::ExclusiveSegment)
         );
+    }
+
+    #[test]
+    fn yorkshire_and_north_east_stations_are_on_their_lines() {
+        // Stations that were on no line until December 2026.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for (crs, operator, line, scope) in [
+            (
+                "MEX",
+                "NT",
+                "northern-sheffield-doncaster",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "SWN",
+                "NT",
+                "northern-sheffield-doncaster",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "PFR",
+                "NT",
+                "northern-sheffield-york",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "SIE",
+                "NT",
+                "northern-sheffield-york",
+                MatchScope::SharedSegment,
+            ),
+            ("SIE", "NT", "northern-hull-york", MatchScope::SharedSegment),
+            (
+                "BGG",
+                "NT",
+                "northern-brigg-line",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "DRO",
+                "NT",
+                "northern-erewash-valley",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "CHT",
+                "NT",
+                "northern-newcastle-chathill",
+                MatchScope::ExclusiveSegment,
+            ),
+        ] {
+            let inc = incident(
+                "GAP-1",
+                "Signal failure",
+                "Trains may be delayed.",
+                &[operator],
+                &[crs],
+            );
+            let matches = lines_affected_by(&inc, &lines, &registry);
+            let found = matches.iter().find(|m| m.line.id == line);
+            assert_eq!(found.map(|m| m.scope), Some(scope), "{crs} on {line}");
+        }
     }
 
     #[test]

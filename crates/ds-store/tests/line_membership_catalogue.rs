@@ -100,3 +100,11 @@ fn a_southport_train_by_way_of_bolton_is_on_the_southport_line() {
         ],
     );
 }
+
+#[test]
+fn a_bridlington_to_york_train_is_on_the_scarborough_line() {
+    assert_own(
+        "BDT NFN DRF HUT BEV CGM HUL SBY YRK",
+        &["northern-hull-scarborough", "northern-hull-york"],
+    );
+}

@@ -90,7 +90,10 @@ match_keywords = ["Northumberland Line"]
 # `tpe-borders.toml`'s own identical flag for its own Berwick-Edinburgh
 # ECML stretch.
 #
-# Every station below uses this file's own single exclusive segment,
+# UPDATE (2026-12-29): Newcastle and Manors carry `northern-newcastle-manors`,
+# shared with northern-newcastle-chathill.toml, Northern's trains on along the main line.
+#
+# Every other station below uses this file's own single exclusive segment,
 # `northern-northumberland-line` -- this is a standalone reopening with no
 # genuine current track-sharing beyond the Newcastle-Manors-Benton Junction
 # ECML approach noted above (which has no station this catalogue could
@@ -107,12 +110,12 @@ match_keywords = ["Northumberland Line"]
 crs = "NCL"
 tiploc = "NWCSTLE"
 role = "terminus"
-segment = "northern-northumberland-line"
+segment = "northern-newcastle-manors"
 
 [[stations]]
 crs = "MAS"
-role = "minor"
-segment = "northern-northumberland-line"
+role = "junction"
+segment = "northern-newcastle-manors"
 # Manors -- pre-existing station, gained a stop on this new service; not
 # itself new or reopened.
 
