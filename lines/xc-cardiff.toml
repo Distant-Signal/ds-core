@@ -54,7 +54,8 @@ TAH = "TAM"
 # NOT/BEE/ATB/LGE are new to this file's exclusive `xc-cardiff-nottingham`
 # segment; DBY/BUT/TAM below now reuse `cross-country.toml`'s own
 # `xc-midlands` segment name VERBATIM (byte-identical station list: DBY,
-# BUT, TAM, same roles) -- a genuine shared trunk, since this is the exact
+# BUT, TAM, same roles; this file has since added Willington and Wilnecote,
+# where only its own trains call) -- a genuine shared trunk, since this is the exact
 # same Derby-Birmingham stretch that file's own Aberdeen/Edinburgh-Plymouth
 # spine already runs over with the same operator (XC), not a
 # station-overlap-only case. `cross-country.toml`'s own TAM comment already
@@ -102,6 +103,19 @@ segment = "xc-midlands"
 # exclusive Nottingham branch above already ended at the previous station.
 
 [[stations]]
+crs = "WIL"
+role = "minor"
+segment = "xc-midlands"
+# Willington. Added 2026-12-29, with Wilnecote and Ashchurch: they were on
+# no line. CrossCountry's Nottingham - Birmingham - Cardiff trains call at all
+# three. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Tables 56
+# and 132), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+# They are not on cross-country.toml, whose trains pass them.
+
+[[stations]]
 crs = "BUT"
 role = "minor"
 segment = "xc-midlands"
@@ -112,6 +126,12 @@ role = "minor"
 segment = "xc-midlands"
 # Tamworth (Low Level platforms) -- see `cross-country.toml`'s own TAM entry
 # for the High Level/Low Level CRS-overlap note; kept byte-identical here.
+
+[[stations]]
+crs = "WNE"
+role = "minor"
+segment = "xc-midlands"
+# Wilnecote. See Willington above.
 #
 # Task 9.4 fresh route-diagram pass (2026-09-01): re-verified the whole
 # corridor against live Wikipedia route/infobox articles ("Gloucester-Newport
@@ -146,9 +166,9 @@ segment = "xc-midlands"
 # southbound-only/select-service stops there on the Bristol-Manchester and
 # Bournemouth-Manchester patterns, confirmed by this audit's CIF-schedule
 # cross-check. See the WOP entry below, kept byte-identical with
-# `cross-country.toml`'s own copy of this BHM/UNI/WOP/CNM stretch. Barnt
-# Green, Bromsgrove and Ashchurch for Tewkesbury remain unaddressed and
-# still out of this file's single-file scope.
+# `cross-country.toml`'s own copy of this BHM/UNI/WOP/CNM stretch. Ashchurch
+# for Tewkesbury is listed in this file since 2026-12-29. Barnt Green and
+# Bromsgrove remain unaddressed.
 #
 # Remaining minor intermediate calls on the shared `xc-birmingham`/`xc-west`
 # stretch (see above) are omitted for that reason; the exclusive
@@ -174,6 +194,13 @@ segment = "xc-west"
 # patterns -- confirmed by this audit's CIF-schedule cross-check. Kept
 # byte-identical with `cross-country.toml`'s own copy of this BHM/UNI/WOP/CNM
 # stretch (see the RESOLVED note above).
+
+[[stations]]
+crs = "ASC"
+role = "minor"
+segment = "xc-west"
+# Ashchurch for Tewkesbury. See Willington above. Most of its trains are Great
+# Western's: gwr-gloucester-worcester.toml.
 
 [[stations]]
 crs = "CNM"

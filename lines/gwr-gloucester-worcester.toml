@@ -1,0 +1,62 @@
+id = "gwr-gloucester-worcester"
+name = "Gloucester to Worcester Line"
+mode = "national-rail"
+category = "regional"
+operators = ["GW"]
+
+# Great Western's trains between Gloucester, Cheltenham Spa and Worcester, about
+# every hour, some of them to and from Bristol. Ashchurch for Tewkesbury was
+# on no line: most of its trains are these, and the rest are CrossCountry's
+# (xc-cardiff.toml).
+#
+# It is a line of its own, not the end of gwr-bristol-gloucester.toml: most trains on that
+# line stop short of Worcester, and most of these never reach Bristol, so one
+# long line would fit neither.
+#
+# Gloucester and Cheltenham Spa are on `gwr-golden-valley`, the segment that file and
+# gwr-golden-valley.toml share. The Worcester stations are station overlap only with the
+# other Worcester lines. Worcestershire Parkway is left out: these trains pass
+# it.
+#
+# The sample station has no other Great Western trains, so there is no
+# destination filter. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 132), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["ASC"]
+match_keywords = ["Gloucester to Worcester", "Worcester to Gloucester"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "GCR"
+role = "terminus"
+segment = "gwr-golden-valley"
+# Gloucester.
+
+[[stations]]
+crs = "CNM"
+role = "major"
+segment = "gwr-golden-valley"
+# Cheltenham Spa.
+
+[[stations]]
+crs = "ASC"
+role = "minor"
+segment = "gwr-gloucester-worcester"
+# Ashchurch for Tewkesbury.
+
+[[stations]]
+crs = "WOS"
+role = "major"
+segment = "gwr-gloucester-worcester"
+# Worcester Shrub Hill.
+
+[[stations]]
+crs = "WOF"
+role = "terminus"
+segment = "gwr-gloucester-worcester"
+# Worcester Foregate Street. A few trains go on to Great Malvern.

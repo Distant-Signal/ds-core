@@ -1,0 +1,83 @@
+id = "greater-anglia-ipswich-peterborough"
+name = "Ipswich - Peterborough Line (via Ely)"
+mode = "national-rail"
+category = "regional"
+operators = ["LE"]
+
+# Greater Anglia's trains between Ipswich, Bury St Edmunds, Ely and
+# Peterborough, every two hours. Soham was on no line. greater-anglia-ipswich-cambridge.toml
+# covers Ipswich to Kennett, where its trains turn off to Newmarket; its
+# header recorded this route as a gap.
+#
+# Ipswich to Bury St Edmunds is on the segment shared with that file,
+# `greater-anglia-ipswich-kennett`. These trains pass Needham Market, Elmswell, Thurston and
+# Kennett. Ely to Peterborough is also xc-stansted.toml's and emr-regional.toml's track,
+# which keep their own segment names.
+#
+# Between Ely and Peterborough these are the only Greater Anglia trains, so there
+# is no destination filter. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Tables 12 and 54), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["SOJ", "MCH"]
+match_keywords = ["Ipswich to Peterborough", "Peterborough to Ipswich"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+reduced_service_pct = 0.35
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "IPS"
+role = "terminus"
+segment = "greater-anglia-ipswich-kennett"
+# Ipswich.
+
+[[stations]]
+crs = "SMK"
+role = "minor"
+segment = "greater-anglia-ipswich-kennett"
+# Stowmarket.
+
+[[stations]]
+crs = "BSE"
+role = "major"
+segment = "greater-anglia-ipswich-kennett"
+# Bury St Edmunds.
+
+[[stations]]
+crs = "SOJ"
+role = "minor"
+segment = "greater-anglia-ipswich-peterborough"
+# Soham.
+
+[[stations]]
+crs = "ELY"
+role = "major"
+segment = "greater-anglia-ipswich-peterborough"
+# Ely.
+
+[[stations]]
+crs = "MNE"
+role = "minor"
+segment = "greater-anglia-ipswich-peterborough"
+# Manea.
+
+[[stations]]
+crs = "MCH"
+role = "minor"
+segment = "greater-anglia-ipswich-peterborough"
+# March.
+
+[[stations]]
+crs = "WLE"
+role = "minor"
+segment = "greater-anglia-ipswich-peterborough"
+# Whittlesea.
+
+[[stations]]
+crs = "PBO"
+role = "terminus"
+segment = "greater-anglia-ipswich-peterborough"
+# Peterborough.

@@ -1,0 +1,109 @@
+id = "lnwr-birmingham-liverpool"
+name = "Birmingham to Liverpool Line (via Crewe)"
+mode = "national-rail"
+category = "regional"
+operators = ["LM"]
+
+# London Northwestern Railway's trains between Birmingham New Street and
+# Liverpool Lime Street, about every hour. wcml-liverpool.toml is Avanti's alone, and
+# passes Winsford and Acton Bridge, which were on no line.
+#
+# Segments:
+#   BHM - SGB - WVH - PKG - STA - CRE | WSF - HTF - ACB | RUN - LPY - LIV
+#   [-------------- (1) --------------] [----- (2) ----]  [----- (3) ----]
+#   (1) lnwr-birmingham-liverpool, this line's own. The other lines on this track keep
+#       their own segment names, as they do between themselves
+#   (2) wcml-liverpool-branch, shared with wcml-liverpool.toml
+#   (3) wcml-runcorn-liverpool, shared with that line and tfw-chester-liverpool.toml
+#
+# There is no destination filter: every London Northwestern train at the sample
+# stations is one of these. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 76), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["WSF", "ACB"]
+match_keywords = ["Birmingham to Liverpool", "Liverpool to Birmingham"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# These trains use Liverpool South Parkway's high-level platforms, which the
+# timetable gives a CRS of their own (see wcml-liverpool.toml), and Smethwick
+# Galton Bridge's low-level ones, which have one too.
+[crs_aliases]
+ALE = "LPY"
+XGQ = "SGB"
+
+[[stations]]
+crs = "BHM"
+role = "terminus"
+segment = "lnwr-birmingham-liverpool"
+# Birmingham New Street.
+
+[[stations]]
+crs = "SGB"
+role = "minor"
+segment = "lnwr-birmingham-liverpool"
+# Smethwick Galton Bridge.
+
+[[stations]]
+crs = "WVH"
+role = "major"
+segment = "lnwr-birmingham-liverpool"
+# Wolverhampton.
+
+[[stations]]
+crs = "PKG"
+role = "minor"
+segment = "lnwr-birmingham-liverpool"
+# Penkridge.
+
+[[stations]]
+crs = "STA"
+role = "major"
+segment = "lnwr-birmingham-liverpool"
+# Stafford.
+
+[[stations]]
+crs = "CRE"
+role = "major"
+segment = "lnwr-birmingham-liverpool"
+# Crewe.
+
+[[stations]]
+crs = "WSF"
+role = "minor"
+segment = "wcml-liverpool-branch"
+# Winsford.
+
+[[stations]]
+crs = "HTF"
+role = "minor"
+segment = "wcml-liverpool-branch"
+# Hartford.
+
+[[stations]]
+crs = "ACB"
+role = "minor"
+segment = "wcml-liverpool-branch"
+# Acton Bridge.
+
+[[stations]]
+crs = "RUN"
+role = "minor"
+segment = "wcml-runcorn-liverpool"
+# Runcorn.
+
+[[stations]]
+crs = "LPY"
+role = "major"
+segment = "wcml-runcorn-liverpool"
+# Liverpool South Parkway.
+
+[[stations]]
+crs = "LIV"
+role = "terminus"
+segment = "wcml-runcorn-liverpool"
+# Liverpool Lime Street.

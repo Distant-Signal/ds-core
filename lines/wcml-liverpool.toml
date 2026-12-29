@@ -172,10 +172,14 @@ segment = "wcml-liverpool-branch"
 # of West Midlands Trains' existing hourly local service. CRS confirmed via
 # Wikipedia's "Hartford railway station" article and railwaycodes.org.uk.
 
+# Hartford's `wcml-liverpool-branch` is shared with lnwr-birmingham-liverpool.toml
+# (2026-12-29), London Northwestern's Birmingham - Liverpool trains, which also call
+# at Winsford and Acton Bridge.
+#
 # Runcorn to Liverpool is shared track: Transport for Wales' Chester to
 # Liverpool trains join the Liverpool branch from the Halton Curve just south
 # of Runcorn, so `tfw-chester-liverpool.toml` carries the same narrow
-# `wcml-runcorn-liverpool` segment. Hartford stays on the exclusive
+# `wcml-runcorn-liverpool` segment. Hartford stays on
 # `wcml-liverpool-branch`, which TfW's trains never use.
 [[stations]]
 crs = "RUN"

@@ -18,7 +18,7 @@ operators = ["LE"]
 # (raw wikitext route diagram), which shows the Cambridge-bound service
 # diverging from the Ipswich-Peterborough main line at Chippenham Junction
 # (no passenger CRS code) near Kennett, running via Newmarket to Cambridge:
-# Ipswich - Needham Market - Stowmarket - Thurston - Elmswell - Bury St
+# Ipswich - Needham Market - Stowmarket - Elmswell - Thurston - Bury St
 # Edmunds - Kennett - [Chippenham Junction] - Newmarket - Dullingham -
 # Cambridge. (Six Mile Bottom, between Dullingham and Cambridge on the same
 # diagram, is marked closed -- not listed.)
@@ -27,11 +27,13 @@ operators = ["LE"]
 #
 # This task's brief names only "Ipswich-Cambridge/Newmarket Line". The
 # genuine Ipswich-Peterborough continuation beyond Kennett/Chippenham
-# Junction (via Soham and Ely, two-hourly, per the sourcing above) is real,
-# sourced, and part of the same Wikipedia article, but is not named in this
-# task's scope and is not modelled here -- left as a documented gap for a
-# future task, rather than silently folded in or invented. Soham and Ely
-# are not `[[stations]]` entries in this file.
+# Junction (via Soham and Ely, two-hourly, per the sourcing above) has its
+# own file since 2026-12-29, greater-anglia-ipswich-peterborough.toml. Soham and Ely are not
+# `[[stations]]` entries in this file. Ipswich to Kennett is the shared
+# segment `greater-anglia-ipswich-kennett`.
+#
+# Elmswell and Thurston were the wrong way round here until the same date:
+# trains call at Stowmarket, Elmswell, Thurston, then Bury St Edmunds.
 #
 # `category = "regional"`: infobox `character = Rural`, single track
 # throughout except Ipswich-Stowmarket, unelectrified beyond Stowmarket, an
@@ -102,47 +104,47 @@ delay_threshold_minutes = 10
 crs = "IPS"
 tiploc = "IPSWICH"
 role = "junction"
-segment = "greater-anglia-ipswich-cambridge"
+segment = "greater-anglia-ipswich-kennett"
 
 [[stations]]
 crs = "NMT"
 role = "minor"
-segment = "greater-anglia-ipswich-cambridge"
+segment = "greater-anglia-ipswich-kennett"
 # Needham Market: see the overlap note above -- genuinely exclusive to this
 # line, not a double-claim against `greater-anglia-main-line.toml`.
 
 [[stations]]
 crs = "SMK"
 role = "junction"
-segment = "greater-anglia-ipswich-cambridge"
+segment = "greater-anglia-ipswich-kennett"
 # Stowmarket: also served by `greater-anglia-main-line.toml`'s East Suffolk
 # line / Ipswich-Ely line junction note. See the overlap note above.
 
 [[stations]]
-crs = "TRS"
-role = "minor"
-segment = "greater-anglia-ipswich-cambridge"
-# Thurston.
-
-[[stations]]
 crs = "ESW"
 role = "minor"
-segment = "greater-anglia-ipswich-cambridge"
+segment = "greater-anglia-ipswich-kennett"
 # Elmswell.
+
+[[stations]]
+crs = "TRS"
+role = "minor"
+segment = "greater-anglia-ipswich-kennett"
+# Thurston.
 
 [[stations]]
 crs = "BSE"
 role = "major"
-segment = "greater-anglia-ipswich-cambridge"
+segment = "greater-anglia-ipswich-kennett"
 # Bury St Edmunds.
 
 [[stations]]
 crs = "KNE"
 role = "junction"
-segment = "greater-anglia-ipswich-cambridge"
+segment = "greater-anglia-ipswich-kennett"
 # Kennett: the last station before Chippenham Junction, where this file's
-# own scope (the Cambridge branch) diverges from the unmodelled
-# Ipswich-Peterborough continuation via Soham and Ely -- see the scope note
+# own scope (the Cambridge branch) diverges from the
+# Ipswich-Peterborough line via Soham and Ely -- see the scope note
 # above. The junction itself carries no passenger CRS code.
 
 [[stations]]
