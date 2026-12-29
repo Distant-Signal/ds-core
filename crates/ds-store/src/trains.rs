@@ -216,7 +216,7 @@ pub async fn find_or_create_train_with_schedule_match(
     .bind(planned_platform)
     .fetch_one(&mut *tx)
     .await?;
-    fill_route_into_subscribers(&mut *tx, row.0).await?;
+    fill_route_into_subscribers(&mut tx, row.0).await?;
     tx.commit().await?;
     Ok(row.0)
 }
@@ -268,49 +268,49 @@ pub fn leg_crs_sql(end: LegEnd, leg: &str, sub: &str, train: &str) -> String {
 /// (schedule matching, `enrich_shared_train`, the backlog replay's schedule
 /// match) and the notifier's CIF enrichment.
 ///
+/// Two statements, for the caller's transaction: the legs, then the
+/// subscriptions. Deleting a journey takes them in that order too, and one
+/// statement that updated both took the subscriptions first (DS-1266).
+///
 /// Needs, beyond `trains`: SELECT on `journey_legs` (`id`, `kind`,
 /// `train_subscription_id`, `origin_crs`, `destination_crs`) and UPDATE of
 /// its two codes, SELECT on `train_subscriptions` (`id`, `trains_id` and
 /// the three pins) and UPDATE of the pins (db-grants.yaml).
-pub async fn fill_route_into_subscribers<'c, E>(executor: E, trains_id: i64) -> anyhow::Result<()>
-where
-    E: sqlx::PgExecutor<'c>,
-{
-    // One statement: both updates read the snapshot from before either
-    // ran, so a leg is filled from its pin as it was, else the route.
+pub async fn fill_route_into_subscribers(
+    conn: &mut sqlx::PgConnection,
+    trains_id: i64,
+) -> anyhow::Result<()> {
+    // The legs first: a leg is filled from its pin as it was, else the route.
     sqlx::query(
-        "WITH tr AS ( \
-             SELECT id, origin_crs, destination_crs, scheduled_departure \
-             FROM trains WHERE id = $1 \
-               AND (origin_crs IS NOT NULL OR destination_crs IS NOT NULL \
-                    OR scheduled_departure IS NOT NULL) \
-         ), legs AS ( \
-             UPDATE journey_legs jl SET \
-                 origin_crs = COALESCE(jl.origin_crs, ts.pin_origin_crs, tr.origin_crs), \
-                 destination_crs = COALESCE(jl.destination_crs, ts.pin_destination_crs, \
-                                            tr.destination_crs) \
-             FROM train_subscriptions ts, tr \
-             WHERE ts.trains_id = tr.id AND jl.train_subscription_id = ts.id \
-               AND jl.kind = 'train' \
-               AND ((jl.origin_crs IS NULL \
-                     AND COALESCE(ts.pin_origin_crs, tr.origin_crs) IS NOT NULL) \
-                 OR (jl.destination_crs IS NULL \
-                     AND COALESCE(ts.pin_destination_crs, tr.destination_crs) IS NOT NULL)) \
-             RETURNING jl.id \
-         ) \
-         UPDATE train_subscriptions ts SET \
+        "UPDATE journey_legs jl SET \
+             origin_crs = COALESCE(jl.origin_crs, ts.pin_origin_crs, tr.origin_crs), \
+             destination_crs = COALESCE(jl.destination_crs, ts.pin_destination_crs, \
+                                        tr.destination_crs) \
+         FROM train_subscriptions ts, trains tr \
+         WHERE tr.id = $1 AND ts.trains_id = tr.id AND jl.train_subscription_id = ts.id \
+           AND jl.kind = 'train' \
+           AND ((jl.origin_crs IS NULL \
+                 AND COALESCE(ts.pin_origin_crs, tr.origin_crs) IS NOT NULL) \
+             OR (jl.destination_crs IS NULL \
+                 AND COALESCE(ts.pin_destination_crs, tr.destination_crs) IS NOT NULL))",
+    )
+    .bind(trains_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE train_subscriptions ts SET \
              pin_origin_crs = COALESCE(ts.pin_origin_crs, tr.origin_crs), \
              pin_destination_crs = COALESCE(ts.pin_destination_crs, tr.destination_crs), \
              pin_scheduled_departure = COALESCE(ts.pin_scheduled_departure, \
                                                 tr.scheduled_departure) \
-         FROM tr \
-         WHERE ts.trains_id = tr.id \
+         FROM trains tr \
+         WHERE tr.id = $1 AND ts.trains_id = tr.id \
            AND ((ts.pin_origin_crs IS NULL AND tr.origin_crs IS NOT NULL) \
              OR (ts.pin_destination_crs IS NULL AND tr.destination_crs IS NOT NULL) \
              OR (ts.pin_scheduled_departure IS NULL AND tr.scheduled_departure IS NOT NULL))",
     )
     .bind(trains_id)
-    .execute(executor)
+    .execute(conn)
     .await?;
     Ok(())
 }
@@ -1185,10 +1185,63 @@ mod db_tests {
             fixture.bare_leg
         );
         let before = xmin(&pool, &sql).await;
-        fill_route_into_subscribers(&pool, fixture.trains_id)
+        let mut conn = pool.acquire().await.expect("acquire");
+        fill_route_into_subscribers(&mut conn, fixture.trains_id)
             .await
             .expect("fill again");
         assert_eq!(xmin(&pool, &sql).await, before, "nothing left to fill");
+
+        cleanup_routeless(&pool, uid).await;
+    }
+
+    /// A fill that waits for a leg, as while its journey is being deleted,
+    /// holds no subscription: the delete takes that next (DS-1266).
+    #[tokio::test]
+    #[ignore = "requires a live database; run with `DATABASE_URL=... cargo test -p ds-store \
+                a_fill_that_waits_for_a_leg_holds_no_subscription -- --ignored \
+                --test-threads=1`"]
+    async fn a_fill_that_waits_for_a_leg_holds_no_subscription() {
+        let pool = connect().await;
+        let uid = "TEST-DS1266-FILL";
+        let date: NaiveDate = "2026-09-06".parse().unwrap();
+        let departure: DateTime<Utc> = "2026-09-06T12:00:00Z".parse().unwrap();
+        let fixture = seed_routeless(&pool, uid, date).await;
+        sqlx::query(
+            "UPDATE trains SET origin_crs = 'ZXA', destination_crs = 'ZXD', \
+                 scheduled_departure = $2 WHERE id = $1",
+        )
+        .bind(fixture.trains_id)
+        .bind(departure)
+        .execute(&pool)
+        .await
+        .expect("give the train a route");
+
+        let mut delete = pool.begin().await.expect("begin");
+        sqlx::query("SELECT id FROM journey_legs WHERE id = $1 FOR UPDATE")
+            .bind(fixture.bare_leg)
+            .execute(&mut *delete)
+            .await
+            .expect("lock the leg");
+        let fill = async {
+            let mut tx = pool.begin().await?;
+            fill_route_into_subscribers(&mut tx, fixture.trains_id).await?;
+            tx.commit().await?;
+            anyhow::Ok(())
+        };
+        let (filled, taken) = tokio::join!(fill, async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            sqlx::query("SET LOCAL lock_timeout = '300ms'")
+                .execute(&mut *delete)
+                .await?;
+            sqlx::query("SELECT id FROM train_subscriptions WHERE id = $1 FOR UPDATE")
+                .bind(fixture.bare_sub)
+                .execute(&mut *delete)
+                .await?;
+            delete.commit().await
+        });
+        taken.expect("the fill holds the subscription");
+        filled.expect("fill");
+        assert_routeless_filled(&pool, &fixture, departure).await;
 
         cleanup_routeless(&pool, uid).await;
     }
