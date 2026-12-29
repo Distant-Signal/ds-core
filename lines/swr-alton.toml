@@ -68,7 +68,7 @@ segment = "swr-trunk-waterloo"
 [[stations]]
 crs = "BKO"
 role = "minor"
-segment = "swr-alton-branch"
+segment = "swr-trunk-waterloo"
 # Brookwood. Most Alton line trains call here, between Woking and the
 # Ash Vale junction.
 

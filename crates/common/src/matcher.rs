@@ -1075,6 +1075,62 @@ mod tests {
     }
 
     #[test]
+    fn swr_stopping_stations_are_on_their_lines() {
+        // Stations that were on no line until December 2026.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for (crs, operator, line, scope) in [
+            (
+                "WAL",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "FLE",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "HAM",
+                "SW",
+                "swr-south-west-main",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "WPL",
+                "SW",
+                "swr-portsmouth-direct",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "WTY",
+                "SW",
+                "swr-portsmouth-direct",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "BOE",
+                "SW",
+                "swr-eastleigh-fareham",
+                MatchScope::ExclusiveSegment,
+            ),
+        ] {
+            let inc = incident(
+                "GAP-1",
+                "Signal failure",
+                "Trains may be delayed.",
+                &[operator],
+                &[crs],
+            );
+            let matches = lines_affected_by(&inc, &lines, &registry);
+            let found = matches.iter().find(|m| m.line.id == line);
+            assert_eq!(found.map(|m| m.scope), Some(scope), "{crs} on {line}");
+        }
+    }
+
+    #[test]
     fn xc_hub_incident_propagates_to_every_cross_country_arm() {
         // `wcml-birmingham.toml` (added after this test was first written) also
         // terminates at Birmingham New Street, on its own exclusive
