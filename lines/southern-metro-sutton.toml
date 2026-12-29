@@ -1,5 +1,5 @@
 id = "southern-metro-sutton"
-name = "Sutton Line (Victoria - Selhurst - West Croydon - Sutton)"
+name = "Sutton Line (Victoria - Selhurst - West Croydon - Sutton - Epsom)"
 mode = "national-rail"
 category = "commuter"
 operators = [
@@ -30,7 +30,16 @@ operators = [
 # "to London Victoria, London Bridge... and Sutton" from there, corroborating
 # this as a real, current calling pattern rather than a single-source claim.
 #
-# This file's own station list stops at Sutton (SUO), the real junction
+# UPDATE (2026-12-29): the list now goes on from Sutton to Epsom. Cheam and Ewell
+# East were on no line, though about 150 Southern trains a day call, from
+# London Bridge by way of West Croydon and from Victoria by way of
+# Hackbridge. The Epsom Downs branch, below, still has its own file.
+# Order and services: Network Rail's electronic
+# National Rail Timetable, December 2026, and each station's Wikipedia
+# article. Codes and that each station is open: ORR Table 1410 (station usage,
+# April 2025 to March 2026).
+#
+# This file's own station list used to stop at Sutton (SUO), the real junction
 # where - per the same Wikipedia calling-point list - the service continues
 # on to Belmont, Banstead and Epsom Downs. That continuation is ALREADY
 # modelled by the already-committed southern-epsom-downs.toml (its own
@@ -40,19 +49,18 @@ operators = [
 # part of that gap by supplying the real Victoria-side approach into Sutton
 # that file's own scope boundary left unmodelled. Rather than duplicate
 # Belmont/Banstead/Epsom Downs into this file too (against SCHEMA.md's "one
-# line per file" curation rule), this file's own list ends at Sutton and
-# reuses that file's own SUO segment name - see SEGMENTS below.
+# line per file" curation rule), this file reuses that file's own SUO
+# segment name - see SEGMENTS below.
 #
 # A separate real Wikipedia-listed service ("London Bridge - Epsom" via
 # Norwood Junction/West Croydon/Waddon/Wallington/Carshalton Beeches/Sutton/
-# Cheam/Ewell East) is DELIBERATELY NOT modelled here: this task's research
+# Cheam/Ewell East) is modelled here from West Croydon on, but NOT between
+# London Bridge and West Croydon: this task's research
 # did not establish which physical alignment that service takes between
 # London Bridge and Norwood Junction (plausibly the same New Cross Gate/
 # Sydenham track overground-windrush.toml and southern-metro-crystal-
 # palace.toml's own excluded VIC-LBG service already cover, but not
-# confirmed), and Cheam/Epsom/Ewell East are new stations this task's own
-# named scope (Balham/Streatham Hill/Selhurst/Norwood Junction/Wallington/
-# Carshalton Beeches/Gipsy Hill/Norbury/West Croydon) did not ask for.
+# confirmed).
 # Noted here as a real, sourced lead for a future task, not acted on.
 #
 # ============================================================================
@@ -60,6 +68,12 @@ operators = [
 # ============================================================================
 #   VIC - BAK - CLJ - WSW - BAL | SRC - NRB - TTH - SRS - WCY - WDO - WLT - CSB | SUO
 #   [-- southern-metro-victoria-trunk --][----- southern-metro-sutton-branch -----][shared]
+#   SUO | CHE - EWE | EPS
+#       [southern-sutton-epsom][swr-epsom-line]
+#
+# `southern-sutton-epsom` (CHE, EWE): this file's own.
+# `swr-epsom-line` (EPS only): Epsom is the junction with the line from
+# Raynes Park, so it carries that line's segment (swr-epsom-mole-valley.toml).
 #
 # `southern-metro-victoria-trunk` (VIC through BAL): reused VERBATIM from
 # southern-metro-crystal-palace.toml - see that file's own SEGMENTS section
@@ -96,9 +110,7 @@ operators = [
 # REMAINING GAPS (documented, not modelled here)
 # ============================================================================
 # - The London Bridge-Epsom service's own London Bridge-Norwood Junction
-#   leg, and the Sutton-Cheam-Ewell East/Epsom continuation past Sutton on
-#   that service: see ROUTE AND SOURCING above - a real, sourced lead, not
-#   acted on this task.
+#   leg: see ROUTE AND SOURCING above - a real, sourced lead, not acted on.
 # - The wider South London Line / Sutton & Mole Valley network beyond what
 #   this file, southern-metro-crystal-palace.toml and southern-epsom-
 #   downs.toml already cover (Wimbledon loop, further Thameslink Sutton
@@ -106,12 +118,17 @@ operators = [
 #   scope for this task's budget - a still-open gap.
 # ============================================================================
 sample_stations = ["VIC", "SRS", "WCY", "SUO"]
-destination_crs_filter = ["WCY", "SUO"]
+destination_crs_filter = ["WCY", "SUO", "EPS", "DKG"]
 # VIC is also southern-brighton-main-line.toml's/southeastern-chatham.
 # toml's/southern-oxted-uckfield.toml's/southern-metro-crystal-palace.
 # toml's own sample station - the filter disambiguates this file's own
-# West Croydon/Sutton-bound services, mirroring scotrail-ayrshire.toml's
+# West Croydon/Sutton/Epsom-bound services (Dorking ones run through Epsom;
+# Horsham is left out, as most Horsham trains from Victoria go by Gatwick), mirroring scotrail-ayrshire.toml's
 # identical use of the field at Glasgow Central for the same reason.
+
+# Southern's trains on to Dorking and Horsham fit swr-epsom-mole-valley.toml
+# best; they are this line's own as far as Epsom too.
+trunk_for = ["swr-epsom-mole-valley"]
 
 [severity_overrides]
 minor_delays_pct = 0.25
@@ -120,8 +137,8 @@ delay_threshold_minutes = 5
 # southern-metro-crystal-palace.toml - see that file's own note.
 
 # ============================================================================
-# STATIONS - ordered south-west from Victoria via Balham, Selhurst and West
-# Croydon to Sutton.
+# STATIONS - ordered south-west from Victoria via Balham, Selhurst, West
+# Croydon and Sutton to Epsom.
 # ============================================================================
 [[stations]]
 crs = "VIC"
@@ -227,3 +244,22 @@ segment = "southern-epsom-downs-sutton"
 # loop` station (operator TL) - that overlap remains station-only, per
 # southern-epsom-downs.toml's own existing STATION OVERLAP note, which
 # this file's reuse of that file's own segment name does not change.
+
+[[stations]]
+crs = "CHE"
+role = "minor"
+segment = "southern-sutton-epsom"
+# Cheam.
+
+[[stations]]
+crs = "EWE"
+role = "minor"
+segment = "southern-sutton-epsom"
+# Ewell East. Not Ewell West (EWW) on the line from Raynes Park.
+
+[[stations]]
+crs = "EPS"
+role = "terminus"
+segment = "swr-epsom-line"
+# Epsom (Surrey). The junction with the line from Raynes Park - see SEGMENTS
+# above.

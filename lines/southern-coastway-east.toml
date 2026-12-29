@@ -67,9 +67,8 @@ match_keywords = ["Coastway East", "East Coastway"]
 # deliberately left the Hastings line out of its own file rather than
 # folding two divergent corridors together. Note also that
 # southern-brighton-main-line.toml's own station list does not reach
-# Wivelsfield either, so this inland approach is not yet covered by any
-# file in this catalogue - a real coverage gap, noted here rather than
-# silently absorbed by either file.
+# Wivelsfield either, so this inland approach was not covered by any
+# file in this catalogue. It now has its own, southern-wivelsfield-lewes.toml.
 #
 # ============================================================================
 # STATION-OVERLAP AT BRIGHTON - southern-brighton-main-line.toml (Task 5.6)
@@ -159,8 +158,8 @@ crs = "LWS"
 role = "junction"
 segment = "coastway-east-brighton"
 # Lewes. Junction station: the Keymer Junction/Wivelsfield/Plumpton/
-# Cooksbridge inland approach (see ROUTE SCOPE above, not covered by this
-# file) and the Seaford branch (via Southerham Junction, not covered by
+# Cooksbridge inland approach (see ROUTE SCOPE above;
+# southern-wivelsfield-lewes.toml) and the Seaford branch (via Southerham Junction, not covered by
 # this file) both join/diverge here. Kept on the Brighton-side segment per
 # the shared-trunk rule of thumb (SCHEMA.md), in case a future file for
 # either of those routes wants to share a trunk segment name up to and

@@ -8288,6 +8288,57 @@ mod tests {
         assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
     }
 
+    #[test]
+    fn southern_stations_off_the_brighton_main_line_are_on_their_lines() {
+        // Stations that were on no line until December 2026: an incident at one
+        // matched nothing.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for (crs, operator, line, scope) in [
+            (
+                "CHE",
+                "SN",
+                "southern-metro-sutton",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "EPS",
+                "SN",
+                "southern-metro-sutton",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "OLY",
+                "SN",
+                "swr-epsom-mole-valley",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "PMP",
+                "SN",
+                "southern-wivelsfield-lewes",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "WVF",
+                "SN",
+                "southern-wivelsfield-lewes",
+                MatchScope::SharedSegment,
+            ),
+        ] {
+            let inc = incident(
+                "GAP-1",
+                "Signal failure",
+                "Trains may be delayed.",
+                &[operator],
+                &[crs],
+            );
+            let matches = lines_affected_by(&inc, &lines, &registry);
+            let found = matches.iter().find(|m| m.line.id == line);
+            assert_eq!(found.map(|m| m.scope), Some(scope), "{crs} on {line}");
+        }
+    }
+
     // Task 5.7, updated by Task 5.8. Brighton (BTN) is also
     // southern-brighton-main-line.toml's own terminus, but per this file's
     // own header comment that's station overlap only (the two lines

@@ -136,6 +136,10 @@ sample_stations = ["SNL", "AHD", "BKA"]
 # swr-chessington.toml's/swr-chertsey-loop.toml's own precedent for
 # skipping a filter that would buy nothing.
 
+# Southern's Victoria - Dorking trains call at more of southern-metro-sutton.toml's
+# stations than at this line's.
+trunk_for = ["southern-metro-sutton"]
+
 # Regional tuning: per the sourcing above, this line's own two branches each
 # run at 1 tph off-peak (lower than swr-new-guildford.toml's comparable 2
 # tph, which itself uses the tighter commuter thresholds) - matching
@@ -150,8 +154,16 @@ sample_stations = ["SNL", "AHD", "BKA"]
 #   Ashtead - Leatherhead - Box Hill & Westhumble - Dorking, continuing to
 #   Horsham): Southern (SN) is now one of this line's operators, so its
 #   trains over the Epsom-Leatherhead-Dorking track count as this line's
-#   own. The Sutton-Epsom and Dorking-Horsham ends are still in no line;
-#   whether they get their own files is an open modelling decision.
+#   own. Its two ends (2026-12-29): Dorking-Horsham is on this line, on its own
+#   segment `southern-dorking-horsham` (Holmwood, Ockley and Warnham were on
+#   no line; about 36 trains call on a weekday, none on Saturday evening or
+#   Sunday). Horsham itself stays with southern-arun-valley.toml. Sutton-Epsom is on
+#   southern-metro-sutton.toml, and `trunk_for` below keeps the trains that
+#   turn back at Dorking this line's own.
+#   Order and services: Network Rail's electronic
+#   National Rail Timetable, December 2026, and each station's Wikipedia
+#   article. Codes and that each station is open: ORR Table 1410 (station usage,
+#   April 2025 to March 2026).
 # - Box Hill & Westhumble (BXW) is on this line, on the Dorking fork's
 #   segment: both SWR and Southern call there (about 39 and 38 trains a day).
 # - The North Downs Line's own Dorking West/Dorking Deepdene (a different,
@@ -251,15 +263,34 @@ segment = "swr-mole-valley-dorking"
 
 [[stations]]
 crs = "DKG"
-role = "terminus"
+role = "major"
 segment = "swr-mole-valley-dorking"
-# Dorking (Main). This line's own terminus on this fork. Distinct from
+# Dorking (Main). SWR's trains on this fork end here; an hourly Southern one
+# goes on to Horsham. Distinct from
 # Dorking West (DKT) and Dorking Deepdene (DPD) on the North Downs Line
 # (swr-north-downs.toml) - station overlap only, not a shared segment
 # (different physical route into the Dorking area). Southern also serves
 # this exact station from a different direction (via Sutton): counted here
 # through the SN operator, see SCOPE BOUNDARIES. Order: the Dorking fork
-# (BXW, DKG) is listed before the Bookham/Effingham Junction fork.
+# (BXW to WNH) is listed before the Bookham/Effingham Junction fork.
+
+[[stations]]
+crs = "HLM"
+role = "minor"
+segment = "southern-dorking-horsham"
+# Holmwood. Southern only, like the two below.
+
+[[stations]]
+crs = "OLY"
+role = "minor"
+segment = "southern-dorking-horsham"
+# Ockley.
+
+[[stations]]
+crs = "WNH"
+role = "minor"
+segment = "southern-dorking-horsham"
+# Warnham. The next station is Horsham (HRH), on southern-arun-valley.toml.
 
 [[stations]]
 crs = "BKA"
