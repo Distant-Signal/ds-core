@@ -1,5 +1,5 @@
 id = "northern-liverpool-st-helens-wigan"
-name = "Liverpool - St Helens - Wigan Line"
+name = "Liverpool - St Helens - Wigan - Preston Line"
 mode = "national-rail"
 category = "regional"
 # Matches this catalogue's existing precedent for Northern's other
@@ -38,7 +38,20 @@ operators = ["NT"]
 # as current passenger stations on the active route" treatment of it here)
 # is NOT on this route and is deliberately not added.
 #
-# Also NOT modelled here: the same article's "one hourly long-distance
+# UPDATE (2026-12-29): the list now goes on from Wigan North Western to Preston.
+# Euxton Balshaw Lane was on no line: the Liverpool - Blackpool North trains
+# described below are the only ones that call there. They leave the list at
+# Preston; from there to Blackpool they are on northern-blackpool.toml's track.
+# Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Tables 84 and 102), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+# Segments: Liverpool Lime Street to Huyton is `northern-liverpool-huyton`,
+# shared with northern-liverpool-newton-manchester.toml, which turns off there. Leyland and
+# Preston are `northern-leyland-preston`, shared with northern-blackpool.toml, which
+# joins just south of Leyland.
+#
+# Not modelled here when this file was written: the same article's "one hourly long-distance
 # express service, originating at Liverpool Lime Street and continuing to
 # Blackpool North via Preston" -- this shares this file's own four
 # Liverpool-Wigan stops (per the article) before diverging north of Wigan,
@@ -47,8 +60,7 @@ operators = ["NT"]
 # research budget didn't extend to; `northern-blackpool.toml`'s own header
 # comment already independently flags this exact Liverpool-Blackpool
 # service (via Euxton Balshaw Lane) as real but unmodelled by that file
-# too. Flagged here as a real, sourced, documented gap for a future task,
-# not guessed at.
+# too.
 #
 # Station overlap, no shared segment name: HUY (Huyton) is also on
 # `northern.toml`. SNH (St Helens Central) and WGN (Wigan North Western)
@@ -58,16 +70,16 @@ operators = ["NT"]
 # catalogue's `xc-manchester.toml` precedent. No existing file in this
 # catalogue currently claims Edge Hill, Wavertree Technology Park, Broad
 # Green, Roby, Prescot, Eccleston Park, Thatto Heath, Garswood or Bryn
-# (grepped before starting), so this file's own
-# `northern-liverpool-st-helens-wigan` segment is exclusive throughout.
+# (grepped before starting); see the UPDATE above for the segments shared since.
 #
 # CRS codes: every code below cross-checked against
 # `https://ds.cursed.solutions/api/stations`, 2026-09-21; no discrepancies.
 # TIPLOCs omitted throughout (none confirmed to a second source this
 # session).
 sample_stations = ["LIV", "HUY", "SNH", "WGN"]
-destination_crs_filter = ["WGN"]
-# Wigan North Western is this line's own real terminus at the Liverpool end
+destination_crs_filter = ["WGN", "PRE", "BPN"]
+# Wigan North Western, Preston and (beyond the list) Blackpool North are where
+# trains from the Liverpool end finish. Wigan is this line's own real terminus at the Liverpool end
 # of the shared Liverpool Lime Street trunk (LIV itself is the other real
 # terminus, but destination_crs_filter is consumed by LDBWS sampling FROM
 # Liverpool-area stations, so only the outbound terminus needs listing here,
@@ -91,36 +103,36 @@ destination_crs_filter = ["WGN"]
 [[stations]]
 crs = "LIV"
 role = "terminus"
-segment = "northern-liverpool-st-helens-wigan"
+segment = "northern-liverpool-huyton"
 
 [[stations]]
 crs = "EDG"
 role = "minor"
-segment = "northern-liverpool-st-helens-wigan"
+segment = "northern-liverpool-huyton"
 # Edge Hill.
 
 [[stations]]
 crs = "WAV"
 role = "minor"
-segment = "northern-liverpool-st-helens-wigan"
+segment = "northern-liverpool-huyton"
 # Wavertree Technology Park.
 
 [[stations]]
 crs = "BGE"
 role = "minor"
-segment = "northern-liverpool-st-helens-wigan"
+segment = "northern-liverpool-huyton"
 # Broad Green.
 
 [[stations]]
 crs = "ROB"
 role = "minor"
-segment = "northern-liverpool-st-helens-wigan"
+segment = "northern-liverpool-huyton"
 # Roby.
 
 [[stations]]
 crs = "HUY"
-role = "major"
-segment = "northern-liverpool-st-helens-wigan"
+role = "junction"
+segment = "northern-liverpool-huyton"
 # Huyton -- also on `northern.toml`; station-overlap only.
 
 [[stations]]
@@ -163,9 +175,27 @@ segment = "northern-liverpool-st-helens-wigan"
 
 [[stations]]
 crs = "WGN"
-role = "terminus"
+role = "major"
 segment = "northern-liverpool-st-helens-wigan"
 # Wigan North Western -- also on `wcml.toml`/
 # `tpe-anglo-scottish.toml`; station-overlap only. Not the same station as
 # Wigan Wallgate (`northern-wigan-kirkby.toml`'s own terminus) -- see the
 # top-of-file comment.
+
+[[stations]]
+crs = "EBA"
+role = "minor"
+segment = "northern-liverpool-st-helens-wigan"
+# Euxton Balshaw Lane.
+
+[[stations]]
+crs = "LEY"
+role = "minor"
+segment = "northern-leyland-preston"
+# Leyland.
+
+[[stations]]
+crs = "PRE"
+role = "terminus"
+segment = "northern-leyland-preston"
+# Preston. Where this list ends; most of these trains go on to Blackpool North.

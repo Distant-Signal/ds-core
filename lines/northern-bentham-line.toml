@@ -88,7 +88,7 @@ operators = ["NT"]
 # - "Low Bentham": a distinct, short-lived 19th-century station (1850-1853),
 #   not the current Bentham station and not a modern candidate stop.
 sample_stations = ["SKI", "LPR", "BEN", "LAN", "MCM"]
-destination_crs_filter = ["LAN", "MCM"]
+destination_crs_filter = ["LAN", "MCM", "HHB"]
 match_keywords = ["Bentham line", "Leeds-Morecambe line"]
 
 [severity_overrides]
@@ -188,6 +188,15 @@ segment = "northern-bentham-line-morecambe"
 
 [[stations]]
 crs = "MCM"
-role = "terminus"
+role = "major"
 segment = "northern-bentham-line-morecambe"
 # Morecambe.
+
+[[stations]]
+crs = "HHB"
+role = "terminus"
+segment = "northern-bentham-line-morecambe"
+# Heysham Port. Added 2026-12-29: it was on no line. One train each way a day
+# runs from Lancaster, reversing at Morecambe, to meet the Isle of Man ferry.
+# Sources: Network Rail's electronic National Rail Timetable, December 2026
+# (Tables 35 and 106), and its Wikipedia article.

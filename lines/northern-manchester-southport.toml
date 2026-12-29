@@ -62,6 +62,10 @@ destination_crs_filter = ["SOP"]
 # fast/stopper/short-working pattern), but SOP remains the correct filter
 # value for services that are this line's own through workings.
 
+# Southport to Stalybridge trains by way of Bolton, about hourly, fit that
+# line best. This keeps them the Southport line's own too.
+trunk_for = ["northern-stalybridge-bolton-wigan"]
+
 match_keywords = ["Manchester to Southport line", "Manchester-Southport line"]
 # The line's own Wikipedia article title (rendered with a hyphen here since
 # match_keywords is matched against free-text incident copy, which won't

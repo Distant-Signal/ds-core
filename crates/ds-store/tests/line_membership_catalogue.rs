@@ -89,3 +89,14 @@ fn a_crewe_train_through_the_airport_is_on_the_crewe_and_styal_lines() {
         &["northern-crewe-manchester", "northern-styal-line"],
     );
 }
+
+#[test]
+fn a_southport_train_by_way_of_bolton_is_on_the_southport_line() {
+    assert_own(
+        "SOP MEC BES NLN BCB HSC PBL APB GST WGW INC HIN WHG BON MSS FNW KSL SLD SFD MCV AHN SYB",
+        &[
+            "northern-manchester-southport",
+            "northern-stalybridge-bolton-wigan",
+        ],
+    );
+}

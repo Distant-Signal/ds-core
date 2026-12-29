@@ -1,0 +1,136 @@
+id = "northern-liverpool-newton-manchester"
+name = "Liverpool to Manchester Line (via Newton-le-Willows)"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's stopping trains on the northern Liverpool - Manchester route.
+# northern-liverpool-warrington-manchester.toml is the southern one, tpe-north.toml passes most
+# of this one, and northern.toml lists only its hubs, so Whiston, Rainhill, St
+# Helens Junction, Patricroft and Eccles were on no line. Trains run about
+# every hour, and most go on from Manchester Piccadilly to the airport.
+#
+# Segments:
+#   LIV - EDG - WAV - BGE - ROB - HUY | WHN ... ECC | DGT - MCO - MAN
+#   [-------------- (1) ------------]  [--- (2) --]  [----- (3) ----]
+#   (1) northern-liverpool-huyton, shared with northern-liverpool-st-helens-wigan.toml, which
+#       turns off after Huyton
+#   (2) northern-liverpool-newton-manchester, this line's own
+#   (3) northern-castlefield, shared with the other lines through Oxford Road
+# A few trains run to Manchester Victoria instead. They are still this line's
+# as far as Eccles.
+#
+# The sample stations are ones only these trains call at, so there is no
+# destination filter. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 85), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["RNH", "SHJ", "PAT"]
+match_keywords = ["Chat Moss"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "LIV"
+role = "terminus"
+segment = "northern-liverpool-huyton"
+# Liverpool Lime Street.
+
+[[stations]]
+crs = "EDG"
+role = "minor"
+segment = "northern-liverpool-huyton"
+# Edge Hill.
+
+[[stations]]
+crs = "WAV"
+role = "minor"
+segment = "northern-liverpool-huyton"
+# Wavertree Technology Park.
+
+[[stations]]
+crs = "BGE"
+role = "minor"
+segment = "northern-liverpool-huyton"
+# Broad Green.
+
+[[stations]]
+crs = "ROB"
+role = "minor"
+segment = "northern-liverpool-huyton"
+# Roby.
+
+[[stations]]
+crs = "HUY"
+role = "junction"
+segment = "northern-liverpool-huyton"
+# Huyton. The St Helens Central line leaves here.
+
+[[stations]]
+crs = "WHN"
+role = "minor"
+segment = "northern-liverpool-newton-manchester"
+# Whiston.
+
+[[stations]]
+crs = "RNH"
+role = "minor"
+segment = "northern-liverpool-newton-manchester"
+# Rainhill.
+
+[[stations]]
+crs = "LEG"
+role = "minor"
+segment = "northern-liverpool-newton-manchester"
+# Lea Green.
+
+[[stations]]
+crs = "SHJ"
+role = "minor"
+segment = "northern-liverpool-newton-manchester"
+# St Helens Junction. Not St Helens Central (SNH).
+
+[[stations]]
+crs = "ERL"
+role = "minor"
+segment = "northern-liverpool-newton-manchester"
+# Earlestown.
+
+[[stations]]
+crs = "NLW"
+role = "major"
+segment = "northern-liverpool-newton-manchester"
+# Newton-le-Willows.
+
+[[stations]]
+crs = "PAT"
+role = "minor"
+segment = "northern-liverpool-newton-manchester"
+# Patricroft.
+
+[[stations]]
+crs = "ECC"
+role = "minor"
+segment = "northern-liverpool-newton-manchester"
+# Eccles. Not the Metrolink stop beside it.
+
+[[stations]]
+crs = "DGT"
+role = "junction"
+segment = "northern-castlefield"
+# Deansgate. Trains join the Castlefield corridor here.
+
+[[stations]]
+crs = "MCO"
+role = "minor"
+segment = "northern-castlefield"
+# Manchester Oxford Road.
+
+[[stations]]
+crs = "MAN"
+role = "terminus"
+segment = "northern-castlefield"
+# Manchester Piccadilly.
