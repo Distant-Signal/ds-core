@@ -936,18 +936,18 @@ const HISTORY_ROW_TRACKED_SQL: &str = r"
               AND tr.service_date = h.train_date)
 ";
 
-/// Whether a history row (`h`) belongs to a train a journey leg is bound
-/// to: the tracked train's `trains` row has a subscription that a
-/// `journey_legs` row points at (`train_subscription_id`), the same hold
-/// the aggregator puts on the `trains` row (its
-/// `TRAINS_SNAPSHOT_GUARD_MAX_DAYS`). Reads only ids; no personal data.
+/// Whether a history row (`h`) belongs to a train that is in any version of
+/// a journey, the current one or an earlier one (the view
+/// `journey_version_trains`, DS-1369): the same hold the aggregator puts on
+/// the `trains` row (its `TRAINS_SNAPSHOT_GUARD_MAX_DAYS`). The view gives a
+/// train and a date only; no personal data. A train of an earlier version
+/// has no subscription any more, so it need not be tracked
+/// ([`HISTORY_ROW_TRACKED_SQL`]).
 const HISTORY_ROW_JOURNEY_BOUND_SQL: &str = r"
-    EXISTS (SELECT 1 FROM trains tr
-            JOIN train_subscriptions ts ON ts.trains_id = tr.id
-            JOIN journey_legs jl ON jl.train_subscription_id = ts.id
+    EXISTS (SELECT 1 FROM journey_version_trains v
             WHERE h.network = 'republic-of-ireland'
-              AND tr.train_uid = 'ie:' || h.train_code
-              AND tr.service_date = h.train_date)
+              AND v.train_uid = 'ie:' || h.train_code
+              AND v.service_date = h.train_date)
 ";
 
 /// [`prune_train_history_with_journey_hold`] with no journey hold: a
@@ -962,19 +962,19 @@ pub async fn prune_train_history(
 }
 
 /// What one [`prune_train_history_reporting_forced`] call deleted, per
-/// history table. `forced_*` are the deleted rows that belonged to a train a
-/// journey leg was still bound to (a subset of `calls` and `trains`): the
+/// history table. `forced_*` are the deleted rows that belonged to a train
+/// still in a version of a journey (a subset of `calls` and `trains`): the
 /// hard bound, or a prune with the hold turned off, took a train's history
-/// from a leg that still pointed at it.
+/// from a journey that still had it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TrainHistoryPruned {
     /// Rows deleted from `island_of_ireland_train_calls`.
     pub calls: u64,
     /// Rows deleted from `island_of_ireland_trains`.
     pub trains: u64,
-    /// Of `calls`, the rows of a train a journey leg was still bound to.
+    /// Of `calls`, the rows of a train still in a version of a journey.
     pub forced_calls: u64,
-    /// Of `trains`, the rows of a train a journey leg was still bound to.
+    /// Of `trains`, the rows of a train still in a version of a journey.
     pub forced_trains: u64,
 }
 
@@ -985,7 +985,7 @@ impl TrainHistoryPruned {
         self.calls + self.trains
     }
 
-    /// Every deleted row that a journey leg was still bound to.
+    /// Every deleted row of a train still in a version of a journey.
     #[must_use]
     pub const fn forced(&self) -> u64 {
         self.forced_calls + self.forced_trains
@@ -994,7 +994,7 @@ impl TrainHistoryPruned {
 
 /// [`prune_train_history_reporting_forced`], returning only the rows
 /// deleted (the v0.18.1 signature). Use that function to see how many of them
-/// a journey leg was still bound to.
+/// were of a train still in a version of a journey.
 pub async fn prune_train_history_with_journey_hold(
     conn: &mut PgConnection,
     cutoff: chrono::NaiveDate,
@@ -1016,17 +1016,20 @@ pub async fn prune_train_history_with_journey_hold(
 /// Deletes up to `batch` rows from each history table, in the caller's
 /// transaction, in three tiers (design §4.3): every untracked train's rows
 /// once their `train_date` is before `cutoff`; a tracked train's once it is
-/// before `tracked_cutoff`; and, for a train a journey leg is bound to, only
-/// once it is before `journey_hold_cutoff`, the hard bound on the hold (the
-/// leg's journey keeps its train for as long as the leg exists, like the
-/// aggregator's hold on the `trains` row). A `tracked_cutoff` later than
+/// before `tracked_cutoff`; and, for a train in any version of a journey
+/// (tracked or not: an earlier version's train has no subscription), only
+/// once it is before `journey_hold_cutoff`, the hard bound on the hold (a
+/// journey keeps the trains of its versions for as long as it exists, like
+/// the aggregator's hold on the `trains` row). A `tracked_cutoff` later than
 /// `cutoff` is treated as `cutoff`, and a `journey_hold_cutoff` later than
 /// `tracked_cutoff` as `tracked_cutoff` (so passing `tracked_cutoff` turns
-/// the hold off). One index probe when nothing is due, plus one `trains`
-/// lookup per tracked train kept past `cutoff`. Returns the rows deleted per
-/// table and, of those, the ones a leg was still bound to (the forced
-/// count: 0 for an ordinary prune; non-zero only when the hard bound, or a
-/// prune with the hold off, deletes a bound train's history).
+/// the hold off). One index probe when nothing is due, plus a lookup or two
+/// per row past `cutoff`. Returns the rows deleted per table and, of those,
+/// the ones of a train still in a version of a journey (the forced count: 0
+/// for an ordinary prune; non-zero only when the hard bound, or a prune with
+/// the hold off, deletes such a train's history). Reads the view
+/// `journey_version_trains`, which the writer's role has from the ds-core
+/// release that adds it.
 pub async fn prune_train_history_reporting_forced(
     conn: &mut PgConnection,
     cutoff: chrono::NaiveDate,
@@ -1037,11 +1040,10 @@ pub async fn prune_train_history_reporting_forced(
     let tracked_cutoff = tracked_cutoff.min(cutoff);
     let journey_hold_cutoff = journey_hold_cutoff.min(tracked_cutoff);
     // Past the hard bound ($4) a row goes whatever is bound; between the
-    // tracked cutoff ($2) and the bound only a row with no leg goes; an
-    // untracked row goes at $1 (the outer test). A journey-bound train is
-    // always tracked, so the bound test never reads past a tracked one. The
+    // tracked cutoff ($2) and the bound, and for an untracked row from $1
+    // (the outer test), only a row of a train in no journey goes. The
     // `bound` column is read for the (at most `batch`) rows chosen, so the
-    // forced count costs one more id-only probe per deleted row.
+    // forced count costs one more probe per deleted row.
     let (calls, forced_calls): (i64, i64) = sqlx::query_as(&format!(
         r"
         WITH deleted AS (
@@ -1051,8 +1053,8 @@ pub async fn prune_train_history_reporting_forced(
                    FROM island_of_ireland_train_calls AS h
                    WHERE train_date < $1
                      AND (train_date < $4
-                          OR (train_date < $2 AND NOT {HISTORY_ROW_JOURNEY_BOUND_SQL})
-                          OR NOT {HISTORY_ROW_TRACKED_SQL})
+                          OR ((train_date < $2 OR NOT {HISTORY_ROW_TRACKED_SQL})
+                              AND NOT {HISTORY_ROW_JOURNEY_BOUND_SQL}))
                    LIMIT $3) AS d
             WHERE (c.network, c.train_code, c.train_date, c.station_code)
                 = (d.network, d.train_code, d.train_date, d.station_code)
@@ -1076,8 +1078,8 @@ pub async fn prune_train_history_reporting_forced(
                    FROM island_of_ireland_trains AS h
                    WHERE train_date < $1
                      AND (train_date < $4
-                          OR (train_date < $2 AND NOT {HISTORY_ROW_JOURNEY_BOUND_SQL})
-                          OR NOT {HISTORY_ROW_TRACKED_SQL})
+                          OR ((train_date < $2 OR NOT {HISTORY_ROW_TRACKED_SQL})
+                              AND NOT {HISTORY_ROW_JOURNEY_BOUND_SQL}))
                    LIMIT $3) AS d
             WHERE (t.network, t.train_code, t.train_date) = (d.network, d.train_code, d.train_date)
             RETURNING d.bound

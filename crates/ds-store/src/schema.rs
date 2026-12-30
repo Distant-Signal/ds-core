@@ -580,6 +580,34 @@ mod tests {
             "SELECT"
         ));
         assert!(has(DbRole::TrustConsumer, "stanox_crs", "SELECT"));
+        // The trains of every journey version (DS-1369): only the two roles
+        // whose prunes hold them, and only through the view.
+        for role in [DbRole::Aggregator, DbRole::Writer] {
+            assert!(has(role, "journey_version_trains", "SELECT"), "{role:?}");
+            for table in ["journeys", "journey_revisions", "journey_revision_legs"] {
+                assert!(!has(role, table, "SELECT"), "{role:?} {table}");
+            }
+            for column in ["revision_id", "train_uid", "service_date"] {
+                assert!(
+                    !has_column(role, "journey_revision_legs", "SELECT", column),
+                    "{role:?} {column}"
+                );
+            }
+        }
+        for role in [
+            DbRole::Enricher,
+            DbRole::Notifier,
+            DbRole::ScheduleIngest,
+            DbRole::ScheduleReference,
+            DbRole::Stations,
+            DbRole::Incidents,
+            DbRole::TrustBacklog,
+            DbRole::TrustConsumer,
+            DbRole::FullCoverageRo,
+            DbRole::LdbwsRo,
+        ] {
+            assert!(!has(role, "journey_version_trains", "SELECT"), "{role:?}");
+        }
         // No role is required to hold anything on the migrations table
         // beyond what the version query itself needs.
         assert!(
