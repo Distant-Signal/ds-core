@@ -1143,6 +1143,122 @@ mod tests {
         );
     }
 
+    /// Late trains (`L`) call at NITE after midnight and early ones (`E`)
+    /// start after it, each at the time its UID says.
+    fn night_trains() -> String {
+        let schedule = |uid: &str, departure: &str, call: &str| {
+            let header = format!("BSN{uid}2601052812101111111 PXX1S00310112");
+            format!(
+                "{header:<79}P\nLODEPA    {departure} {departure}          TB\n\
+                 LINITE    {call} {call}      {call}{call}         T\nLTENDC    0500 0500      TF\n"
+            )
+        };
+        [
+            schedule("L00030", "2310", "0030"),
+            schedule("L00130", "2320", "0130"),
+            schedule("L00230", "2330", "0230"),
+            schedule("E00130", "0045", "0130"),
+            schedule("E00230", "0055", "0230"),
+        ]
+        .concat()
+    }
+
+    /// Pins on the nights the clocks change, on trains of the day before
+    /// that run past midnight and on ones of the day itself.
+    #[test]
+    fn a_pin_finds_its_train_on_the_nights_the_clocks_change() {
+        let index = schedule_query::ScheduleIndex::from_text(&night_trains());
+        let matched = |date: &str, uids: &str, pin: &str| {
+            let date: NaiveDate = date.parse().unwrap();
+            let mut entries: Vec<LinePopulationEntry> =
+                schedule_query::schedules_touching(&index, &["NITE"], date)
+                    .into_iter()
+                    .filter(|schedule| schedule.uid.starts_with(uids))
+                    .map(|schedule| LinePopulationEntry {
+                        uid: schedule.uid,
+                        calling_points: schedule.calling_points,
+                        ..LinePopulationEntry::default()
+                    })
+                    .collect();
+            entries.sort_by(|a, b| a.uid.cmp(&b.uid));
+            let pin: DateTime<Utc> = pin.parse().unwrap();
+            closest_population_entry(&entries, date, &["NITE"], &[], pin, None, "line")
+                .map(|(entry, delta)| (entry.uid, delta.num_seconds()))
+        };
+        for (date, uids, pin, expected) in [
+            // 25 October 2026: 01:30 comes twice, and is the first one.
+            (
+                "2026-10-24",
+                "L",
+                "2026-10-24T23:30:00Z",
+                Some(("L00030", 0)),
+            ),
+            (
+                "2026-10-24",
+                "L",
+                "2026-10-25T00:30:00Z",
+                Some(("L00130", 0)),
+            ),
+            ("2026-10-24", "L", "2026-10-25T01:30:00Z", None),
+            (
+                "2026-10-24",
+                "L",
+                "2026-10-25T02:25:00Z",
+                Some(("L00230", 300)),
+            ),
+            (
+                "2026-10-25",
+                "E",
+                "2026-10-25T00:30:00Z",
+                Some(("E00130", 0)),
+            ),
+            ("2026-10-25", "E", "2026-10-25T01:30:00Z", None),
+            (
+                "2026-10-25",
+                "E",
+                "2026-10-25T02:30:00Z",
+                Some(("E00230", 0)),
+            ),
+            // 28 March 2027: there is no 01:30.
+            (
+                "2027-03-27",
+                "L",
+                "2027-03-28T00:30:00Z",
+                Some(("L00030", 0)),
+            ),
+            (
+                "2027-03-27",
+                "L",
+                "2027-03-28T01:10:00Z",
+                Some(("L00230", 1200)),
+            ),
+            ("2027-03-27", "L", "2027-03-28T01:09:59Z", None),
+            (
+                "2027-03-27",
+                "L",
+                "2027-03-28T01:30:00Z",
+                Some(("L00230", 0)),
+            ),
+            ("2027-03-28", "E", "2027-03-28T00:30:00Z", None),
+            (
+                "2027-03-28",
+                "E",
+                "2027-03-28T01:50:00Z",
+                Some(("E00230", 1200)),
+            ),
+            // An ordinary night, in summer time.
+            (
+                "2026-07-14",
+                "L",
+                "2026-07-15T00:30:00Z",
+                Some(("L00130", 0)),
+            ),
+        ] {
+            let expected = expected.map(|(uid, seconds)| (uid.to_owned(), seconds));
+            assert_eq!(matched(date, uids, pin), expected, "{date} {pin}");
+        }
+    }
+
     /// `trains.calling_points` (this DTO's stored shape, read back by
     /// `journey::RawCallingPoint` and relayed verbatim as `callingPoints`)
     /// carries the CIF booked platform as `platform` -- a string when the
