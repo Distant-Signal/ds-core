@@ -2440,8 +2440,8 @@ dependencies = [
 name = "schedule-query"
 version = "0.25.0"
 dependencies = [
- "chrono",
  "compact_str",
+ "ds-time",
  "serde",
  "serde_json",
  "tracing",

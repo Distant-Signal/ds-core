@@ -15,7 +15,7 @@ license.workspace = true
 # between two stops that were never actually adjacent -- see that module's
 # own doc comment.
 [dependencies]
-chrono = { version = "0.4.44", features = ["serde"] }
+ds-time = { path = "../ds-time" }
 serde = { version = "1.0.228", features = ["derive"] }
 tracing = "0.1.44"
 compact_str = "0.9.0"

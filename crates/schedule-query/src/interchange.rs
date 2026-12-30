@@ -47,7 +47,7 @@
 use std::collections::HashMap;
 
 use crate::operator::OperatorId;
-use chrono::NaiveDate;
+use ds_time::Day;
 
 /// Every other TIPLOC sharing this one's CRS code -- a different platform
 /// group of the same physical station (the sibling's own real example:
@@ -274,7 +274,7 @@ pub fn fixed_link_between<'a>(
     data: &'a InterchangeData,
     from_crs: &str,
     to_crs: &'a str,
-    date: NaiveDate,
+    date: Day,
     time_min: u32,
 ) -> Option<&'a FixedLink> {
     fixed_link_between_where(data, from_crs, to_crs, date, time_min, |link| {
@@ -292,7 +292,7 @@ pub fn fixed_link_between_where<'a>(
     data: &'a InterchangeData,
     from_crs: &str,
     to_crs: &'a str,
-    date: NaiveDate,
+    date: Day,
     time_min: u32,
     allow: impl Fn(&FixedLink) -> bool,
 ) -> Option<&'a FixedLink> {
@@ -474,16 +474,15 @@ pub fn station_links_from<'a>(data: &'a InterchangeData, crs: &str) -> Vec<&'a F
 /// convention `schedule_query::records::BasicSchedule::days_of_week` uses
 /// for the CIF `SCHEDULE` member's own bitmask, applied here to ALF's
 /// `days_mask` for consistency across this crate.
-fn day_index(date: NaiveDate) -> usize {
-    use chrono::Datelike;
-    date.weekday().num_days_from_monday() as usize
+fn day_index(date: Day) -> usize {
+    ds_time::weekday::num_days_from_monday(date.weekday()) as usize
 }
 
 /// [`day_index`] of the calendar day `time_min` falls on: `date` plus
 /// `time_min / 1440` days. A search's minutes run on past 1440 for a
 /// service day's post-midnight calls, so 00:30 after a Saturday's service
 /// date is minute 1470 and falls on Sunday (2026-11 review, W5).
-fn day_index_at(date: NaiveDate, time_min: u32) -> usize {
+fn day_index_at(date: Day, time_min: u32) -> usize {
     (day_index(date) + (time_min / 1440) as usize) % 7
 }
 
@@ -553,7 +552,7 @@ impl LinkWindow {
     /// The window at `time_min` minutes after the start of `date` (the
     /// service date; minutes past 1440 fall on the following days, as in
     /// [`fixed_links_from_where`]).
-    pub fn new(date: NaiveDate, time_min: u32) -> Self {
+    pub fn new(date: Day, time_min: u32) -> Self {
         Self {
             day: day_index_at(date, time_min),
             clock: hhmm_bytes(clock_minutes(time_min)),
@@ -599,7 +598,7 @@ impl LinkWindow {
 pub fn fixed_links_from<'a>(
     data: &'a InterchangeData,
     from_crs: &str,
-    date: NaiveDate,
+    date: Day,
     time_min: u32,
 ) -> Vec<&'a FixedLink> {
     fixed_links_from_where(data, from_crs, date, time_min, |link| !link.is_stand_in())
@@ -618,7 +617,7 @@ pub fn fixed_links_from<'a>(
 pub fn fixed_links_from_where<'a>(
     data: &'a InterchangeData,
     from_crs: &str,
-    date: NaiveDate,
+    date: Day,
     time_min: u32,
     allow: impl Fn(&FixedLink) -> bool,
 ) -> Vec<&'a FixedLink> {
@@ -757,11 +756,11 @@ mod tests {
         }
     }
 
-    fn monday() -> NaiveDate {
+    fn monday() -> Day {
         // 2026-08-31 is independently confirmed a Monday elsewhere in this
         // codebase's own tests (schedule_query::records's own BasicSchedule
         // doc comment).
-        NaiveDate::from_ymd_opt(2026, 8, 31).unwrap()
+        Day::from_ymd_opt(2026, 8, 31).unwrap()
     }
 
     /// A search's own walk over [`links_in_lookup_order`] with a
@@ -861,8 +860,8 @@ mod tests {
     /// for a Sunday service arriving on Monday.
     #[test]
     fn past_midnight_the_day_mask_is_the_next_days() {
-        let saturday = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
-        let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+        let saturday = Day::from_ymd_opt(2026, 9, 5).unwrap();
+        let sunday = Day::from_ymd_opt(2026, 9, 6).unwrap();
         let mut data = empty_data();
         data.fixed_links_from_crs.insert(
             "EUS".to_string(),
@@ -873,7 +872,7 @@ mod tests {
                 link("KGX", 5, "0000", "2359", "1000000"),
             ],
         );
-        let to = |date: NaiveDate, minute: u32| -> Vec<&str> {
+        let to = |date: Day, minute: u32| -> Vec<&str> {
             let links: Vec<&str> = fixed_links_from(&data, "EUS", date, minute)
                 .iter()
                 .map(|l| l.to_crs.as_str())
@@ -924,7 +923,7 @@ mod tests {
         assert_eq!(forward[0].to_crs, "VXH");
         // The reverse keeps the row's window and days: not on a Sunday,
         // not after 19:00.
-        let sunday = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+        let sunday = Day::from_ymd_opt(2026, 9, 6).unwrap();
         assert_eq!(
             fixed_links_from(&data, "VXH", sunday, 10 * 60),
             [] as [&FixedLink; 0]

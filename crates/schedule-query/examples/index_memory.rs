@@ -197,14 +197,14 @@ fn read_prefixed_text(path: &str) -> String {
 /// the date collected before the first POST), to size the per-date phase.
 fn destination_rows(index: &ScheduleIndex) -> impl Iterator<Item = serde_json::Value> {
     // A Sunday inside the template's 2026-05-17..2026-12-06 validity.
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 5, 17).expect("date");
+    let date = ds_time::Day::from_ymd_opt(2026, 5, 17).expect("date");
     let tiploc_to_crs: std::collections::HashMap<String, String> = (0..TIPLOC_POOL)
         .map(|i| (format!("T{i:06}"), format!("C{:02}", i % 100)))
         .collect();
     let by_destination = schedule_query::departures_by_destination_crs(
         index,
         date,
-        chrono::NaiveTime::MIN,
+        ds_time::ClockTime::MIN,
         &tiploc_to_crs,
     );
     report("destination departures grouped");

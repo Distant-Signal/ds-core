@@ -39,7 +39,7 @@
 
 use std::io::Read;
 
-use chrono::NaiveDate;
+use ds_time::Day;
 use schedule_query::ScheduleIndex;
 
 fn main() {
@@ -83,8 +83,8 @@ fn main() {
     }
 }
 
-fn parse_date_or_exit(date_str: &str) -> NaiveDate {
-    NaiveDate::parse_from_str(date_str, "%Y-%m-%d").unwrap_or_else(|err| {
+fn parse_date_or_exit(date_str: &str) -> Day {
+    Day::parse_from_str(date_str, "%Y-%m-%d").unwrap_or_else(|err| {
         eprintln!("invalid date {date_str:?} (expected YYYY-MM-DD): {err}");
         std::process::exit(1);
     })

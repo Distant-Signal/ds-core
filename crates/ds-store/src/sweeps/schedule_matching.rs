@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use common::LineDefinition;
+use common::time::{ClockTime, SignedDuration, compat};
 use schedule_query::LinePopulationEntry;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -91,8 +92,8 @@ pub fn crs_to_line_ids(lines: &[LineDefinition]) -> HashMap<String, Vec<String>>
 struct ScheduleCallingPointDto {
     tiploc: String,
     kind: schedule_query::CallingPointKind,
-    booked_arrival: Option<chrono::NaiveTime>,
-    booked_departure: Option<chrono::NaiveTime>,
+    booked_arrival: Option<ClockTime>,
+    booked_departure: Option<ClockTime>,
     is_half_minute_arrival: bool,
     is_half_minute_departure: bool,
     /// Carried through verbatim from `schedule_query::CallingPoint::day_offset`
@@ -111,13 +112,13 @@ struct ScheduleCallingPointDto {
     /// / `public_departure`. Like every field below, absent from a row
     /// stored before it existed, which the reader
     /// (`journey::RawTimetable`) defaults.
-    public_arrival: Option<chrono::NaiveTime>,
-    public_departure: Option<chrono::NaiveTime>,
+    public_arrival: Option<ClockTime>,
+    public_departure: Option<ClockTime>,
     /// The exact WTT times, `:30` seconds for a half-minute, and the pass
     /// time of a passing point.
-    working_arrival: Option<chrono::NaiveTime>,
-    working_departure: Option<chrono::NaiveTime>,
-    working_pass: Option<chrono::NaiveTime>,
+    working_arrival: Option<ClockTime>,
+    working_departure: Option<ClockTime>,
+    working_pass: Option<ClockTime>,
     /// `CallingPoint::can_board`/`can_alight`/`is_request_stop`.
     can_board: bool,
     can_alight: bool,
@@ -758,7 +759,7 @@ async fn find_schedule_match(
             let departure = cp.booked_departure?;
             london_to_utc(
                 (matched_service_date + Duration::days(i64::from(cp.day_offset)))
-                    .and_time(departure),
+                    .and_time(departure.into()),
             )
         });
 
@@ -791,7 +792,7 @@ fn closest_population_entry(
     pin_scheduled_departure: DateTime<Utc>,
     pin_destination_crs: Option<&str>,
     line_id: &str,
-) -> Option<(LinePopulationEntry, Duration)> {
+) -> Option<(LinePopulationEntry, SignedDuration)> {
     // day_offset (see `schedule_query::CallingPoint::day_offset`) shifts
     // the base date forward for a calling point that falls on a calendar
     // day AFTER the schedule's own `service_date` -- required for a real
@@ -800,15 +801,18 @@ fn closest_population_entry(
     // every calling point after a midnight crossing matched against the
     // WRONG day, permanently stuck "Waiting to hear from Network Rail"
     // for any pin on one of them.
-    let to_utc = |t: chrono::NaiveTime, day_offset: u8| {
-        london_to_utc((base_date + Duration::days(i64::from(day_offset))).and_time(t))
+    let to_utc = |t: ClockTime, day_offset: u8| {
+        let date = base_date + Duration::days(i64::from(day_offset));
+        london_to_utc(date.and_time(t.into())).and_then(compat::try_instant)
     };
+    let pin_scheduled_departure = compat::try_instant(pin_scheduled_departure)?;
+    let tolerance = compat::from_chrono_duration(common::MATCH_TOLERANCE);
 
     let (matched, best_delta) = schedule_query::match_pin_with_delta(
         entries,
         tiplocs,
         pin_scheduled_departure,
-        common::MATCH_TOLERANCE,
+        tolerance,
         to_utc,
     )?;
 
@@ -834,7 +838,7 @@ fn closest_population_entry(
         &destination_entries,
         tiplocs,
         pin_scheduled_departure,
-        common::MATCH_TOLERANCE,
+        tolerance,
         to_utc,
     ) {
         Some((destination_matched, destination_delta))
@@ -1143,6 +1147,122 @@ mod tests {
         );
     }
 
+    /// Late trains (`L`) call at NITE after midnight and early ones (`E`)
+    /// start after it, each at the time its UID says.
+    fn night_trains() -> String {
+        let schedule = |uid: &str, departure: &str, call: &str| {
+            let header = format!("BSN{uid}2601052812101111111 PXX1S00310112");
+            format!(
+                "{header:<79}P\nLODEPA    {departure} {departure}          TB\n\
+                 LINITE    {call} {call}      {call}{call}         T\nLTENDC    0500 0500      TF\n"
+            )
+        };
+        [
+            schedule("L00030", "2310", "0030"),
+            schedule("L00130", "2320", "0130"),
+            schedule("L00230", "2330", "0230"),
+            schedule("E00130", "0045", "0130"),
+            schedule("E00230", "0055", "0230"),
+        ]
+        .concat()
+    }
+
+    /// Pins on the nights the clocks change, on trains of the day before
+    /// that run past midnight and on ones of the day itself.
+    #[test]
+    fn a_pin_finds_its_train_on_the_nights_the_clocks_change() {
+        let index = schedule_query::ScheduleIndex::from_text(&night_trains());
+        let matched = |date: &str, uids: &str, pin: &str| {
+            let date: NaiveDate = date.parse().unwrap();
+            let mut entries: Vec<LinePopulationEntry> =
+                schedule_query::schedules_touching(&index, &["NITE"], date.into())
+                    .into_iter()
+                    .filter(|schedule| schedule.uid.starts_with(uids))
+                    .map(|schedule| LinePopulationEntry {
+                        uid: schedule.uid,
+                        calling_points: schedule.calling_points,
+                        ..LinePopulationEntry::default()
+                    })
+                    .collect();
+            entries.sort_by(|a, b| a.uid.cmp(&b.uid));
+            let pin: DateTime<Utc> = pin.parse().unwrap();
+            closest_population_entry(&entries, date, &["NITE"], &[], pin, None, "line")
+                .map(|(entry, delta)| (entry.uid, delta.as_secs()))
+        };
+        for (date, uids, pin, expected) in [
+            // 25 October 2026: 01:30 comes twice, and is the first one.
+            (
+                "2026-10-24",
+                "L",
+                "2026-10-24T23:30:00Z",
+                Some(("L00030", 0)),
+            ),
+            (
+                "2026-10-24",
+                "L",
+                "2026-10-25T00:30:00Z",
+                Some(("L00130", 0)),
+            ),
+            ("2026-10-24", "L", "2026-10-25T01:30:00Z", None),
+            (
+                "2026-10-24",
+                "L",
+                "2026-10-25T02:25:00Z",
+                Some(("L00230", 300)),
+            ),
+            (
+                "2026-10-25",
+                "E",
+                "2026-10-25T00:30:00Z",
+                Some(("E00130", 0)),
+            ),
+            ("2026-10-25", "E", "2026-10-25T01:30:00Z", None),
+            (
+                "2026-10-25",
+                "E",
+                "2026-10-25T02:30:00Z",
+                Some(("E00230", 0)),
+            ),
+            // 28 March 2027: there is no 01:30.
+            (
+                "2027-03-27",
+                "L",
+                "2027-03-28T00:30:00Z",
+                Some(("L00030", 0)),
+            ),
+            (
+                "2027-03-27",
+                "L",
+                "2027-03-28T01:10:00Z",
+                Some(("L00230", 1200)),
+            ),
+            ("2027-03-27", "L", "2027-03-28T01:09:59Z", None),
+            (
+                "2027-03-27",
+                "L",
+                "2027-03-28T01:30:00Z",
+                Some(("L00230", 0)),
+            ),
+            ("2027-03-28", "E", "2027-03-28T00:30:00Z", None),
+            (
+                "2027-03-28",
+                "E",
+                "2027-03-28T01:50:00Z",
+                Some(("E00230", 1200)),
+            ),
+            // An ordinary night, in summer time.
+            (
+                "2026-07-14",
+                "L",
+                "2026-07-15T00:30:00Z",
+                Some(("L00130", 0)),
+            ),
+        ] {
+            let expected = expected.map(|(uid, seconds)| (uid.to_owned(), seconds));
+            assert_eq!(matched(date, uids, pin), expected, "{date} {pin}");
+        }
+    }
+
     /// `trains.calling_points` (this DTO's stored shape, read back by
     /// `journey::RawCallingPoint` and relayed verbatim as `callingPoints`)
     /// carries the CIF booked platform as `platform` -- a string when the
@@ -1156,7 +1276,7 @@ mod tests {
         let index = schedule_query::ScheduleIndex::from_text(text);
         let date = NaiveDate::from_ymd_opt(2026, 5, 17).unwrap();
         let resolved = index
-            .schedule_for_uid("C00573", date)
+            .schedule_for_uid("C00573", date.into())
             .expect("fixture schedule resolves");
 
         let json: Vec<serde_json::Value> = resolved
