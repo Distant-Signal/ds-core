@@ -4,20 +4,21 @@
 //! so a reader never sees half a feed, and a version's activation switches
 //! every result at once.
 //!
-//! Times: a trip's `start_s` plus a call's offset is seconds after its
-//! service day's local midnight (past 86,400 for a trip running past
-//! midnight). A board for date D lists the departures that fall on D: D's
-//! own before 24:00 and D-1's from 24:00. Clock times are London's (every
-//! network compiled in is in Great Britain); the hour a clock change adds
-//! or removes is not corrected for.
+//! Times: a trip's `start_s` is a time on its service day's clock (past
+//! 24:00 for a trip that starts after midnight), and a call's offset is the
+//! running time since. A board for date D lists the departures that fall on
+//! D: D's own before 24:00 and D-1's from 24:00. Clock times are London's
+//! (every network compiled in is in Great Britain). On the night the clocks
+//! change, a trip starts by the clock on the wall and then runs for as long
+//! as it always does ([`call_time`]).
 //!
 //! The result types serialize in the api's JSON shape (camelCase).
 
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Days, NaiveDate, Utc};
-use common::zone::{london_local, london_to_utc_earliest};
+use chrono::{DateTime, Days, FixedOffset, NaiveDate, TimeDelta, Utc};
+use common::zone::{london_local, london_to_utc_gap_shifted};
 use serde::Serialize;
 use sqlx::PgPool;
 
@@ -54,8 +55,10 @@ type StationRow = (
     String,
     Vec<String>,
 );
-/// `stop_departures`' row: seconds after midnight, trip, platform, indicator, line id, line
-/// name, colour, replacement bus, headsign, last stop's name, line mode.
+/// `stop_departures`' row: seconds after the board's midnight as
+/// timetabled, trip, platform, indicator, line id, line name, colour,
+/// replacement bus, headsign, last stop's name, line mode, service date, the
+/// trip's start and the call's offset.
 type BoardSqlRow = (
     i32,
     String,
@@ -68,6 +71,9 @@ type BoardSqlRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    NaiveDate,
+    i32,
+    i32,
 );
 
 /// A network as `/public/transit/networks` lists it.
@@ -479,10 +485,11 @@ pub struct LineTimetable {
     pub outside_horizon: bool,
 }
 
-/// The timetable's trips from its calls (trip, start, headsign, station,
-/// time; in trip and call order), one column per station of `stations`:
+/// `date`'s timetable's trips from their calls (trip, start, headsign,
+/// station, offset; in trip and call order), one column per station of `stations`:
 /// each trip's first time at each.
 fn timetable_grid(
+    date: NaiveDate,
     rows: Vec<(String, i32, Option<String>, String, i32)>,
     stations: &[StationRef],
 ) -> Vec<TimetableTrip> {
@@ -492,7 +499,7 @@ fn timetable_grid(
         .map(|(i, s)| (s.id.as_str(), i))
         .collect();
     let mut trips: Vec<TimetableTrip> = Vec::new();
-    for (trip_id, _, headsign, station, at) in rows {
+    for (trip_id, start, headsign, station, offset) in rows {
         if trips.last().is_none_or(|t| t.trip_id != trip_id) {
             trips.push(TimetableTrip {
                 trip_id: trip_id.clone(),
@@ -503,7 +510,7 @@ fn timetable_grid(
         if let (Some(trip), Some(&i)) = (trips.last_mut(), column.get(station.as_str()))
             && trip.times[i].is_none()
         {
-            trip.times[i] = Some(clock(at));
+            trip.times[i] = Some(call_clock(date, start, offset));
         }
     }
     trips
@@ -568,9 +575,11 @@ pub async fn stop_first_last(
     if !act.covers(date) {
         return Ok(Some(Vec::new()));
     }
-    let rows: Vec<(String, i16, i32, i32)> = sqlx::query_as(
-        "SELECT t.line_id, p.direction, min(t.start_s + ps.dep_offset_s), \
-                max(t.start_s + ps.dep_offset_s) \
+    // Each end as (timetabled seconds, the trip's start): arrays compare in
+    // order, so `min` and `max` go by the time.
+    let rows: Vec<(String, i16, Vec<i32>, Vec<i32>)> = sqlx::query_as(
+        "SELECT t.line_id, p.direction, min(ARRAY[t.start_s + ps.dep_offset_s, t.start_s]), \
+                max(ARRAY[t.start_s + ps.dep_offset_s, t.start_s]) \
          FROM transit_stops pl \
          JOIN transit_pattern_stops ps ON ps.network = pl.network AND ps.feed_version = pl.feed_version \
               AND ps.stop_id = pl.stop_id \
@@ -619,6 +628,10 @@ pub async fn stop_first_last(
         .enumerate()
         .map(|(i, l)| (l.line_id.as_str(), i))
         .collect();
+    let end = |at: &[i32]| match at {
+        &[at, start] => Some(call_clock(date, start, at - start)),
+        _ => None,
+    };
     let mut out: Vec<(usize, i16, StopFirstLast)> = rows
         .into_iter()
         .filter_map(|(line_id, direction, first, last)| {
@@ -635,8 +648,8 @@ pub async fn stop_first_last(
                     line: lines[index].clone(),
                     direction: direction_name.to_owned(),
                     towards: towards.get(&(line_id, direction_name.to_owned())).cloned(),
-                    first: clock(first),
-                    last: clock(last),
+                    first: end(&first)?,
+                    last: end(&last)?,
                 },
             ))
         })
@@ -774,10 +787,10 @@ pub async fn line_frequency(
         .iter()
         .flat_map(|d| d.stations.iter().map(|s| (s.id.clone(), s.name.clone())))
         .collect();
-    let rows: Vec<(i16, String, i32)> = sqlx::query_as(
+    let rows: Vec<(i16, String, i32, i32)> = sqlx::query_as(
         "WITH calls AS ( \
            SELECT p.direction, COALESCE(pl.parent_stop_id, pl.stop_id) AS station, \
-                  t.start_s + ps.dep_offset_s AS at_s, ps.seq \
+                  t.start_s + ps.dep_offset_s AS at_s, t.start_s, ps.seq \
            FROM transit_trips t \
            JOIN transit_patterns p ON p.network = t.network AND p.feed_version = t.feed_version \
                 AND p.pattern_id = t.pattern_id \
@@ -793,7 +806,7 @@ pub async fn line_frequency(
            SELECT DISTINCT ON (direction) direction, station FROM calls \
            GROUP BY direction, station ORDER BY direction, count(*) DESC, min(seq), station \
          ) \
-         SELECT c.direction, c.station, c.at_s FROM calls c \
+         SELECT c.direction, c.station, c.at_s, c.start_s FROM calls c \
          JOIN busiest b ON b.direction = c.direction AND b.station = c.station \
          ORDER BY c.direction, c.at_s",
     )
@@ -803,18 +816,20 @@ pub async fn line_frequency(
     .bind(date)
     .fetch_all(pool)
     .await?;
-    let mut by_direction: BTreeMap<i16, (String, Vec<i32>)> = BTreeMap::new();
-    for (direction, station, at) in rows {
+    let mut by_direction: BTreeMap<i16, (String, Vec<(i32, i32)>)> = BTreeMap::new();
+    for (direction, station, at, start) in rows {
         by_direction
             .entry(direction)
             .or_insert_with(|| (station, Vec::new()))
             .1
-            .push(at);
+            .push((at, start));
     }
     let directions = by_direction
         .into_iter()
-        .filter_map(|(direction, (station, times))| {
-            let (&first, &last) = (times.first()?, times.last()?);
+        .filter_map(|(direction, (station, calls))| {
+            let end = |&(at, start): &(i32, i32)| call_clock(date, start, at - start);
+            let (first, last) = (end(calls.first()?), end(calls.last()?));
+            let times: Vec<i32> = calls.iter().map(|(at, _)| *at).collect();
             Some(DirectionFrequency {
                 direction: if direction == 1 {
                     "inbound"
@@ -829,8 +844,8 @@ pub async fn line_frequency(
                         .unwrap_or_else(|| station.clone()),
                     id: station,
                 },
-                first: clock(first),
-                last: clock(last),
+                first,
+                last,
                 bands: bands_of(&times),
             })
         })
@@ -1158,12 +1173,37 @@ pub async fn get_stop(pool: &PgPool, network: &str, stop: &str) -> Result<Option
     }))
 }
 
-/// `date`'s local midnight plus `secs`, as RFC 3339 London time.
-fn london_time(date: NaiveDate, secs: i32) -> String {
-    let midnight_local = date.and_hms_opt(0, 0, 0).unwrap_or_default();
-    let midnight =
-        london_to_utc_earliest(midnight_local).unwrap_or_else(|| midnight_local.and_utc());
-    london_local(midnight + chrono::TimeDelta::seconds(i64::from(secs))).to_rfc3339()
+/// `date`'s wall-clock time `secs` after midnight (past 24:00: the day
+/// after), as an instant: the first of a repeated time, and the time an hour
+/// on for a skipped one, as the National Rail times are read.
+fn london_instant(date: NaiveDate, secs: i32) -> DateTime<Utc> {
+    let local = date.and_hms_opt(0, 0, 0).unwrap_or_default() + TimeDelta::seconds(secs.into());
+    london_to_utc_gap_shifted(local).unwrap_or_else(|| local.and_utc())
+}
+
+/// When a trip of `date`'s service day calls: it starts by the clock on the
+/// wall, `start_s` after midnight, and reaches the call `offset_s` later. So
+/// a tram running when the clocks change is neither early nor late, and
+/// every other day is the timetable as printed.
+fn call_time(date: NaiveDate, start_s: i32, offset_s: i32) -> DateTime<FixedOffset> {
+    london_local(london_instant(date, start_s) + TimeDelta::seconds(offset_s.into()))
+}
+
+/// [`call_time`] as `HH:MM`.
+fn call_clock(date: NaiveDate, start_s: i32, offset_s: i32) -> String {
+    call_time(date, start_s, offset_s)
+        .format("%H:%M")
+        .to_string()
+}
+
+/// Seconds of real time from `date`'s midnight to `at`.
+fn elapsed(date: NaiveDate, at: DateTime<Utc>) -> i32 {
+    i32::try_from((at - london_instant(date, 0)).num_seconds()).unwrap_or(i32::MAX)
+}
+
+/// Whether the clocks change on `date`: its day is not 24 hours long.
+fn clocks_change_on(date: NaiveDate) -> bool {
+    elapsed(date, london_instant(date, DAY_S)) != DAY_S
 }
 
 /// `HH:MM` of `secs` after midnight (wrapping past 24:00).
@@ -1182,7 +1222,9 @@ fn parse_cursor(cursor: &str) -> Option<(i32, String, String)> {
 /// The scheduled departures from `station`'s platforms on `date`, from
 /// `after_s` seconds after midnight (or after `cursor`), at most `limit`.
 /// A call where pickup is not allowed, or a trip's last call, is not a
-/// departure. `None` when the network or station is unknown.
+/// departure. On a date the clocks change, the order, `after_s` and the
+/// cursor go by when each departure really is, which the timetable's own
+/// seconds do not give, so the day is read whole and paged here. `None` when the network or station is unknown.
 #[expect(clippy::too_many_lines, reason = "one query and its row mapping")]
 pub async fn stop_departures(
     pool: &PgPool,
@@ -1221,11 +1263,17 @@ pub async fn stop_departures(
             .and_then(parse_cursor)
             .unwrap_or((after_s, String::new(), String::new()));
     let yesterday = date.checked_sub_days(Days::new(1)).context("date")?;
+    let changes = clocks_change_on(date);
+    let (sql_from, sql_limit) = if changes {
+        ((0, "", ""), i64::MAX)
+    } else {
+        ((from_s, from_trip.as_str(), from_stop.as_str()), limit + 1)
+    };
     let rows: Vec<BoardSqlRow> = sqlx::query_as(
         "WITH calls AS ( \
            SELECT CASE WHEN d.service_date = $4 THEN t.start_s + ps.dep_offset_s \
                        ELSE t.start_s + ps.dep_offset_s - 86400 END AS at_s, \
-                  t.trip_id, ps.stop_id, pl.indicator, t.line_id, t.headsign, t.replacement_bus, \
+                  d.service_date, t.start_s, ps.dep_offset_s, t.trip_id, ps.stop_id, pl.indicator, t.line_id, t.headsign, t.replacement_bus, \
                   t.pattern_id \
            FROM transit_stops pl \
            JOIN transit_pattern_stops ps ON ps.network = pl.network AND ps.feed_version = pl.feed_version \
@@ -1248,7 +1296,8 @@ pub async fn stop_departures(
                         AND st.stop_id = pf.parent_stop_id \
                    WHERE z.network = $1 AND z.feed_version = $2 AND z.pattern_id = c.pattern_id \
                    ORDER BY z.seq DESC LIMIT 1), \
-                COALESCE(l.mode, (SELECT n.mode FROM transit_networks n WHERE n.network = $1)) \
+                COALESCE(l.mode, (SELECT n.mode FROM transit_networks n WHERE n.network = $1)), \
+                c.service_date, c.start_s, c.dep_offset_s \
          FROM calls c \
          LEFT JOIN transit_lines l ON l.network = $1 AND l.feed_version = $2 AND l.line_id = c.line_id \
          WHERE c.at_s >= 0 AND c.at_s < 86400 AND (c.at_s, c.trip_id, c.stop_id) > ($6, $7, $8) \
@@ -1260,12 +1309,32 @@ pub async fn stop_departures(
     .bind(station)
     .bind(date)
     .bind(yesterday)
-    .bind(from_s)
-    .bind(&from_trip)
-    .bind(&from_stop)
-    .bind(limit + 1)
+    .bind(sql_from.0)
+    .bind(sql_from.1)
+    .bind(sql_from.2)
+    .bind(sql_limit)
     .fetch_all(pool)
     .await?;
+    let rows = if changes {
+        // `after_s` is a time on the wall; a cursor already counts real
+        // seconds.
+        let from_s = if cursor.and_then(parse_cursor).is_some() {
+            from_s
+        } else {
+            elapsed(date, london_instant(date, after_s))
+        };
+        let mut rows = rows;
+        for row in &mut rows {
+            row.0 = elapsed(date, call_time(row.11, row.12, row.13).to_utc());
+        }
+        rows.sort_by(|a, b| (a.0, &a.1, &a.2).cmp(&(b.0, &b.1, &b.2)));
+        rows.retain(|r| {
+            (r.0, r.1.as_str(), r.2.as_str()) > (from_s, from_trip.as_str(), from_stop.as_str())
+        });
+        rows
+    } else {
+        rows
+    };
     let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit;
     let rows: Vec<_> = rows
         .into_iter()
@@ -1280,7 +1349,7 @@ pub async fn stop_departures(
     let departures: Vec<BoardRow> = rows
         .into_iter()
         .map(|r| BoardRow {
-            scheduled_departure: london_time(date, r.0),
+            scheduled_departure: call_time(r.11, r.12, r.13).to_rfc3339(),
             trip_id: r.1,
             platform_id: r.2,
             platform: r.3,
@@ -1365,7 +1434,7 @@ pub async fn line_timetable(
     }
     let rows: Vec<(String, i32, Option<String>, String, i32)> = sqlx::query_as(
         "SELECT t.trip_id, t.start_s, t.headsign, COALESCE(pl.parent_stop_id, pl.stop_id), \
-                t.start_s + ps.dep_offset_s \
+                ps.dep_offset_s \
          FROM transit_trips t \
          JOIN transit_patterns p ON p.network = t.network AND p.feed_version = t.feed_version \
               AND p.pattern_id = t.pattern_id \
@@ -1390,7 +1459,7 @@ pub async fn line_timetable(
     .bind(only_patterns)
     .fetch_all(pool)
     .await?;
-    let trips = timetable_grid(rows, &stations);
+    let trips = timetable_grid(date, rows, &stations);
     Ok(Some(LineTimetable {
         date,
         direction: direction.to_owned(),
@@ -1504,12 +1573,6 @@ mod tests {
             Some((3600, "T1".to_owned(), "9400ZZTTAAA1".to_owned()))
         );
         assert_eq!(parse_cursor("x.T1.P"), None);
-        let date = NaiveDate::from_ymd_opt(2026, 10, 14).unwrap();
-        assert_eq!(london_time(date, 7 * 3600), "2026-10-14T07:00:00+01:00");
-        assert_eq!(
-            london_time(date, 24 * 3600 + 600),
-            "2026-10-15T00:10:00+01:00"
-        );
     }
 }
 
@@ -1632,6 +1695,175 @@ mod db_tests {
                 .is_none()
         );
         cleanup(&pool, NETWORK).await;
+    }
+
+    /// The seeded network with more night trips, on its Saturday service
+    /// (the day before `sunday`) as well as Sunday's: a line pattern that
+    /// calls at A 20 minutes after it starts, and trips on it at 24:50,
+    /// 25:49 and 26:20.
+    async fn setup_clock_change(network: &str, sunday: NaiveDate) -> PgPool {
+        let pool = crate::test_support::connect().await;
+        seed(&pool, network, sunday).await;
+        let owner = crate::test_support::schedule_fixture_pool(&pool).await;
+        sqlx::query(
+            "INSERT INTO transit_patterns (network, feed_version, pattern_id, line_id, direction) \
+             VALUES ($1, 'test-v1', 'through', 'blue', 0)",
+        )
+        .bind(network)
+        .execute(&owner)
+        .await
+        .unwrap();
+        for (seq, stop, offset) in [(0, B, 0), (1, A, 1200), (2, B, 2400)] {
+            sqlx::query(
+                "INSERT INTO transit_pattern_stops (network, feed_version, pattern_id, seq, \
+                   stop_id, arr_offset_s, dep_offset_s, pickup, drop_off) \
+                 VALUES ($1, 'test-v1', 'through', $2, $3, $4, $4, 0, 0)",
+            )
+            .bind(network)
+            .bind(seq)
+            .bind(format!("{stop}1"))
+            .bind(offset)
+            .execute(&owner)
+            .await
+            .unwrap();
+        }
+        for (id, start) in [
+            ("N2450", 24 * 3600 + 50 * 60),
+            ("N2549", 25 * 3600 + 49 * 60),
+            ("N2620", 26 * 3600 + 20 * 60),
+        ] {
+            sqlx::query(
+                "INSERT INTO transit_trips (network, feed_version, trip_id, line_id, pattern_id, \
+                   service_id, start_s, replacement_bus) \
+                 VALUES ($1, 'test-v1', $2, 'blue', 'through', 's1', $3, false)",
+            )
+            .bind(network)
+            .bind(id)
+            .bind(start)
+            .execute(&owner)
+            .await
+            .unwrap();
+        }
+        pool
+    }
+
+    /// A's board on `date` from `after_s`, two rows a page: each row's trip
+    /// and time.
+    async fn paged_board(
+        pool: &PgPool,
+        network: &str,
+        date: NaiveDate,
+        after_s: i32,
+    ) -> Vec<(String, String)> {
+        let mut rows = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let page = stop_departures(pool, network, A, date, after_s, cursor.as_deref(), 2)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(page.departures.len() <= 2);
+            rows.extend(
+                page.departures
+                    .into_iter()
+                    .map(|d| (d.trip_id, d.scheduled_departure)),
+            );
+            cursor = page.next_cursor;
+            if cursor.is_none() {
+                return rows;
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires DATABASE_URL (a migrated database)"]
+    async fn the_board_is_right_the_night_the_clocks_go_back() {
+        const BACK: &str = "test-clock-back";
+        let sunday = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+        let pool = setup_clock_change(BACK, sunday).await;
+        let rows = |rows: &[(&str, &str)]| -> Vec<(String, String)> {
+            rows.iter()
+                .map(|(t, at)| ((*t).to_owned(), format!("2026-10-25T{at}")))
+                .collect()
+        };
+        let all = rows(&[
+            ("T2450", "00:10:00+01:00"),
+            ("N2450", "01:10:00+01:00"),
+            // Left at 01:49 on the old time: 20 minutes on is 01:09 on the
+            // new one.
+            ("N2549", "01:09:00+00:00"),
+            ("N2620", "02:40:00+00:00"),
+            // The day's own trams keep the times on the wall.
+            ("T0600", "06:00:00+00:00"),
+            ("T0700", "07:00:00+00:00"),
+            ("B0800", "08:00:00+00:00"),
+            ("T2350", "23:50:00+00:00"),
+        ]);
+        assert_eq!(paged_board(&pool, BACK, sunday, 0).await, all);
+        // From 07:00 on the wall, not an hour either side of it.
+        assert_eq!(
+            paged_board(&pool, BACK, sunday, 7 * 3600).await,
+            all[5..].to_vec()
+        );
+        let first_last = stop_first_last(&pool, BACK, A, sunday - Days::new(1))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (first_last[0].first.as_str(), first_last[0].last.as_str()),
+            ("06:00", "02:40")
+        );
+        let grid = line_timetable(
+            &pool,
+            BACK,
+            "blue",
+            TimetableWindow {
+                date: sunday - Days::new(1),
+                direction: "outbound",
+                from_s: 25 * 3600,
+                to_s: 28 * 3600,
+                branch: None,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let times: Vec<Option<&str>> = grid.trips.iter().map(|t| t.times[0].as_deref()).collect();
+        assert_eq!(times, [Some("01:09"), Some("02:40")]);
+        cleanup(&pool, BACK).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires DATABASE_URL (a migrated database)"]
+    async fn the_board_is_right_the_night_the_clocks_go_forward() {
+        const FORWARD: &str = "test-clock-forward";
+        let sunday = NaiveDate::from_ymd_opt(2027, 3, 28).unwrap();
+        let pool = setup_clock_change(FORWARD, sunday).await;
+        let rows = |rows: &[(&str, &str)]| -> Vec<(String, String)> {
+            rows.iter()
+                .map(|(t, at)| ((*t).to_owned(), format!("2027-03-28T{at}")))
+                .collect()
+        };
+        let all = rows(&[
+            ("T2450", "00:10:00+00:00"),
+            // Left at 00:50 on the old time: 20 minutes on is 02:10.
+            ("N2450", "02:10:00+01:00"),
+            ("N2620", "02:40:00+01:00"),
+            // Due to leave in the hour that is skipped: an hour on.
+            ("N2549", "03:09:00+01:00"),
+            ("T0600", "06:00:00+01:00"),
+            ("T0700", "07:00:00+01:00"),
+            ("B0800", "08:00:00+01:00"),
+            ("T2350", "23:50:00+01:00"),
+        ]);
+        assert_eq!(paged_board(&pool, FORWARD, sunday, 0).await, all);
+        // At 02:05 the 02:10 is still to come, though its timetabled time
+        // reads 01:10.
+        assert_eq!(
+            paged_board(&pool, FORWARD, sunday, 2 * 3600 + 300).await,
+            all[1..].to_vec()
+        );
+        cleanup(&pool, FORWARD).await;
     }
 
     #[tokio::test]
@@ -1862,77 +2094,56 @@ mod db_tests {
     }
 }
 
-/// Pins `london_time`: a service date's London midnight plus a number of
-/// seconds, rendered as RFC 3339 in London time. The offsets show which side
-/// of each clock change the result lands on.
+/// Pins `call_time`: the London time of a call from its trip's service
+/// date, start and offset. The offsets show which side of each clock change
+/// the result lands on.
 #[cfg(test)]
-mod london_time_pinning_tests {
+mod call_time_tests {
     use super::*;
 
-    /// `(service date, seconds after London midnight, RFC 3339 London time)`.
+    const fn hm(h: i32, m: i32) -> i32 {
+        h * 3600 + m * 60
+    }
+
+    /// `(service date, the trip's start, the call's offset, RFC 3339 London
+    /// time)`.
     #[rustfmt::skip]
-    const CASES: &[(&str, i32, &str)] = &[
-        ("2025-03-30", 0, "2025-03-30T00:00:00+00:00"),
-        ("2025-03-30", 1800, "2025-03-30T00:30:00+00:00"),
-        ("2025-03-30", 3600, "2025-03-30T02:00:00+01:00"),
-        ("2025-03-30", 5400, "2025-03-30T02:30:00+01:00"),
-        ("2025-03-30", 7200, "2025-03-30T03:00:00+01:00"),
-        ("2025-03-30", 9000, "2025-03-30T03:30:00+01:00"),
-        ("2025-03-30", 12600, "2025-03-30T04:30:00+01:00"),
-        ("2025-03-30", 86399, "2025-03-31T00:59:59+01:00"),
-        ("2025-03-30", 90000, "2025-03-31T02:00:00+01:00"),
-        ("2025-10-26", 0, "2025-10-26T00:00:00+01:00"),
-        ("2025-10-26", 1800, "2025-10-26T00:30:00+01:00"),
-        ("2025-10-26", 3600, "2025-10-26T01:00:00+01:00"),
-        ("2025-10-26", 5400, "2025-10-26T01:30:00+01:00"),
-        ("2025-10-26", 7200, "2025-10-26T01:00:00+00:00"),
-        ("2025-10-26", 9000, "2025-10-26T01:30:00+00:00"),
-        ("2025-10-26", 12600, "2025-10-26T02:30:00+00:00"),
-        ("2025-10-26", 86399, "2025-10-26T22:59:59+00:00"),
-        ("2025-10-26", 90000, "2025-10-27T00:00:00+00:00"),
-        ("2026-03-29", 0, "2026-03-29T00:00:00+00:00"),
-        ("2026-03-29", 1800, "2026-03-29T00:30:00+00:00"),
-        ("2026-03-29", 3600, "2026-03-29T02:00:00+01:00"),
-        ("2026-03-29", 5400, "2026-03-29T02:30:00+01:00"),
-        ("2026-03-29", 7200, "2026-03-29T03:00:00+01:00"),
-        ("2026-03-29", 9000, "2026-03-29T03:30:00+01:00"),
-        ("2026-03-29", 12600, "2026-03-29T04:30:00+01:00"),
-        ("2026-03-29", 86399, "2026-03-30T00:59:59+01:00"),
-        ("2026-03-29", 90000, "2026-03-30T02:00:00+01:00"),
-        ("2026-10-25", 0, "2026-10-25T00:00:00+01:00"),
-        ("2026-10-25", 1800, "2026-10-25T00:30:00+01:00"),
-        ("2026-10-25", 3600, "2026-10-25T01:00:00+01:00"),
-        ("2026-10-25", 5400, "2026-10-25T01:30:00+01:00"),
-        ("2026-10-25", 7200, "2026-10-25T01:00:00+00:00"),
-        ("2026-10-25", 9000, "2026-10-25T01:30:00+00:00"),
-        ("2026-10-25", 12600, "2026-10-25T02:30:00+00:00"),
-        ("2026-10-25", 86399, "2026-10-25T22:59:59+00:00"),
-        ("2026-10-25", 90000, "2026-10-26T00:00:00+00:00"),
-        ("2026-01-15", 0, "2026-01-15T00:00:00+00:00"),
-        ("2026-01-15", 1800, "2026-01-15T00:30:00+00:00"),
-        ("2026-01-15", 3600, "2026-01-15T01:00:00+00:00"),
-        ("2026-01-15", 5400, "2026-01-15T01:30:00+00:00"),
-        ("2026-01-15", 7200, "2026-01-15T02:00:00+00:00"),
-        ("2026-01-15", 9000, "2026-01-15T02:30:00+00:00"),
-        ("2026-01-15", 12600, "2026-01-15T03:30:00+00:00"),
-        ("2026-01-15", 86399, "2026-01-15T23:59:59+00:00"),
-        ("2026-01-15", 90000, "2026-01-16T01:00:00+00:00"),
-        ("2026-07-15", 0, "2026-07-15T00:00:00+01:00"),
-        ("2026-07-15", 1800, "2026-07-15T00:30:00+01:00"),
-        ("2026-07-15", 3600, "2026-07-15T01:00:00+01:00"),
-        ("2026-07-15", 5400, "2026-07-15T01:30:00+01:00"),
-        ("2026-07-15", 7200, "2026-07-15T02:00:00+01:00"),
-        ("2026-07-15", 9000, "2026-07-15T02:30:00+01:00"),
-        ("2026-07-15", 12600, "2026-07-15T03:30:00+01:00"),
-        ("2026-07-15", 86399, "2026-07-15T23:59:59+01:00"),
-        ("2026-07-15", 90000, "2026-07-16T01:00:00+01:00"),
+    const CASES: &[(&str, i32, i32, &str)] = &[
+        // Ordinary days, before and after midnight.
+        ("2026-01-15", hm(7, 0), 0, "2026-01-15T07:00:00+00:00"),
+        ("2026-07-15", hm(7, 0), hm(0, 5), "2026-07-15T07:05:00+01:00"),
+        ("2026-07-15", hm(23, 50), hm(0, 20), "2026-07-16T00:10:00+01:00"),
+        ("2026-10-14", hm(24, 10), 0, "2026-10-15T00:10:00+01:00"),
+        ("2026-12-31", hm(26, 22), hm(0, 10), "2027-01-01T02:32:00+00:00"),
+        // Clocks go back at 02:00 on Sunday 25 October 2026: Saturday's
+        // last trams leave on the old time, and one still running at 02:00
+        // reaches its next stop in the repeated hour, not an hour later.
+        ("2026-10-24", hm(25, 49), 0, "2026-10-25T01:49:00+01:00"),
+        ("2026-10-24", hm(25, 49), hm(0, 26), "2026-10-25T01:15:00+00:00"),
+        // Night service after the change starts on the new time.
+        ("2026-10-24", hm(26, 10), 0, "2026-10-25T02:10:00+00:00"),
+        // Sunday's own trams run to the clock on the wall all day.
+        ("2026-10-25", hm(0, 30), 0, "2026-10-25T00:30:00+01:00"),
+        ("2026-10-25", hm(7, 0), hm(0, 5), "2026-10-25T07:05:00+00:00"),
+        ("2026-10-25", hm(24, 10), 0, "2026-10-26T00:10:00+00:00"),
+        // Clocks go forward at 01:00 on Sunday 28 March 2027.
+        ("2027-03-27", hm(24, 50), 0, "2027-03-28T00:50:00+00:00"),
+        ("2027-03-27", hm(24, 50), hm(0, 20), "2027-03-28T02:10:00+01:00"),
+        // A start in the hour that is skipped is an hour on.
+        ("2027-03-27", hm(25, 49), 0, "2027-03-28T02:49:00+01:00"),
+        ("2027-03-28", hm(7, 0), hm(0, 5), "2027-03-28T07:05:00+01:00"),
+        ("2027-03-28", hm(24, 10), 0, "2027-03-29T00:10:00+01:00"),
     ];
 
     #[test]
-    fn london_time_matches_the_table() {
-        for &(date, secs, expected) in CASES {
+    fn call_time_matches_the_table() {
+        for &(date, start, offset, expected) in CASES {
             let date: NaiveDate = date.parse().unwrap();
-            assert_eq!(london_time(date, secs), expected, "{date} + {secs} s");
+            assert_eq!(
+                call_time(date, start, offset).to_rfc3339(),
+                expected,
+                "{date} + {start} s + {offset} s"
+            );
         }
     }
 }
