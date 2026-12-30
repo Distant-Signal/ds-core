@@ -16,7 +16,7 @@ named `<id>.toml`; ids are unique (both enforced by
 | `operators` | list[string] | yes | ATOC codes of TOCs whose services define this line. |
 | `stations` | list[Station] | yes | Ordered list of CRS codes from one end to the other. |
 | `sample_stations` | list[string] | no | CRS codes to poll for LDBWS sampling. Each must be one of this line's own `[[stations]]` (enforced by `line-catalogue-validator`). |
-| `match_keywords` | list[string] | no | Free-text keywords for matching Knowledgebase incidents. Case-insensitive, whole words: "LNER" matches "LNER's" but not "vulnerable", "Northern line" not "Northern lines". A keyword edge that is punctuation needs no word boundary there. |
+| `match_keywords` | list[string] | no | Free-text keywords for matching Knowledgebase incidents. Case-insensitive, whole words: "LNER" matches "LNER's" but not "vulnerable", "Northern line" not "Northern lines". A keyword edge that is punctuation needs no word boundary there. A keyword that is also an operator's name must be in `OPERATOR_NAMES` (`crates/common/src/matcher.rs`; a test checks), so that naming the operator does not make a notice this line's alone. |
 | `excluded_keywords` | list[string] | no | Vetoes a Knowledgebase incident match when the summary names one, with the same whole-word rule. |
 | `severity_overrides` | dict | no | Per-line threshold overrides. |
 | `full_coverage_enabled` | bool | no | Opts the line into full-coverage (TRUST-vs-schedule) statistics. Defaults to `false`; the chart's `aggregator.fullCoverageEnabledDefault`/`api.fullCoverageEnabledDefault` (both `true` by default) enable it for every line regardless. |

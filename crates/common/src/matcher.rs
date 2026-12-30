@@ -38,14 +38,19 @@
 //!   then applies, as before). When a place did resolve and there is no
 //!   marker, every operator-only match is dropped.
 //!
+//! - **An operator's name is not a line.** Some keywords are also an
+//!   operator's name ("LNER", "Elizabeth line"; [`OPERATOR_NAMES`]). Such a
+//!   hit matches its line but does not make the notice that line's alone, so
+//!   the operator's other lines keep their operator-only match (DS-1312).
+//!
 //! See docs/superpowers/specs/2026-10-06-incident-line-evidence-design.md.
 
 use std::collections::{HashMap, HashSet};
 
 use crate::segments::SegmentRegistry;
 use crate::station_resolver::{
-    PlaceMention, StationGazetteer, effective_operator, has_network_scope_marker,
-    needs_all_operator_scope,
+    NATIONAL_RAIL_OPERATOR, PlaceMention, StationGazetteer, effective_operator,
+    has_network_scope_marker, needs_all_operator_scope,
 };
 use crate::{IncidentMessage, LineDefinition};
 
@@ -74,6 +79,34 @@ pub struct Match<'a> {
     pub line: &'a LineDefinition,
     pub scope: MatchScope,
     pub evidence: Evidence,
+}
+
+/// The line keywords that are also an operator's name, and that operator:
+/// "LNER trains may be delayed" is about the operator, not only the line
+/// whose keyword it is. Sub-brands without a code of their own
+/// ("EMR Connect") are not here: naming one does mean its line. "Gatwick
+/// Express" is `GX`'s name, not Southern's, so in a Southern notice it still
+/// means the line. A test checks this against `reference-data/toc-codes.csv`.
+const OPERATOR_NAMES: [(&str, &str); 11] = [
+    ("c2c", "CC"),
+    ("Crossrail", "XR"),
+    ("Elizabeth line", "XR"),
+    ("Gatwick Express", "GX"),
+    ("Grand Central", "GC"),
+    ("Heathrow Express", "HX"),
+    ("Hull Trains", "HT"),
+    ("Island Line", "IL"),
+    ("LNER", "GR"),
+    ("Lumo", "LD"),
+    ("Stansted Express", "SX"),
+];
+
+/// The operator `keyword` is the name of ([`OPERATOR_NAMES`]).
+fn operator_named(keyword: &str) -> Option<&'static str> {
+    OPERATOR_NAMES
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(keyword))
+        .map(|(_, operator)| *operator)
 }
 
 /// Return all lines the incident could plausibly affect, classified.
@@ -147,12 +180,24 @@ pub fn lines_affected_by<'a>(
     // single incident-wide `has_precise` check.
     //
     // Operators for which some line got a more-precise-than-OperatorOnly
-    // match anywhere in this incident.
+    // match anywhere in this incident. A line matched only by the name of an
+    // operator of the incident is not one for that operator
+    // (`OPERATOR_NAMES`): the text names the operator, not the line.
     let mut precise_operators: HashSet<&str> = HashSet::new();
+    let mut named_operators: HashSet<&str> = HashSet::new();
     for m in &out {
-        if m.scope != MatchScope::OperatorOnly {
-            precise_operators.extend(m.line.operators.iter().map(String::as_str));
+        if m.scope == MatchScope::OperatorOnly {
+            continue;
         }
+        let named = scope.named_only(m);
+        precise_operators.extend(
+            m.line
+                .operators
+                .iter()
+                .map(String::as_str)
+                .filter(|op| !named.contains(op)),
+        );
+        named_operators.extend(named);
     }
     out.retain(|m| {
         m.scope != MatchScope::OperatorOnly
@@ -161,6 +206,9 @@ pub fn lines_affected_by<'a>(
                 .operators
                 .iter()
                 .any(|op| precise_operators.contains(op.as_str()))
+            || m.evidence.operators.iter().any(|op| {
+                named_operators.contains(op.as_str()) && !precise_operators.contains(op.as_str())
+            })
     });
 
     out
@@ -172,6 +220,7 @@ fn scope_and_eligible<'a>(
     incident: &IncidentMessage,
     lines: &'a HashMap<String, LineDefinition>,
 ) -> (OperatorScope, Vec<&'a LineDefinition>) {
+    let summary = incident.summary.to_lowercase();
     let mut operators: Vec<String> = incident
         .operators
         .iter()
@@ -185,9 +234,17 @@ fn scope_and_eligible<'a>(
         .collect();
     let scope = OperatorScope {
         all_operators: needs_all_operator_scope(&operators, &known),
+        named: if operators.iter().all(|op| op == NATIONAL_RAIL_OPERATOR) {
+            OPERATOR_NAMES
+                .iter()
+                .filter(|(name, _)| contains_keyword(&summary, name))
+                .map(|(_, operator)| *operator)
+                .collect()
+        } else {
+            Vec::new()
+        },
         operators,
     };
-    let summary = incident.summary.to_lowercase();
     let eligible: Vec<&'a LineDefinition> = lines
         .values()
         .filter(|line| !is_excluded(line, &summary))
@@ -291,11 +348,34 @@ struct OperatorScope {
     operators: Vec<String>,
     /// Every code is `ZN` or unknown to the catalogue (or there are none).
     all_operators: bool,
+    /// The operators the summary names ([`OPERATOR_NAMES`]) when the
+    /// incident gives none, or only `ZN`: the notice is about them.
+    named: Vec<&'static str>,
 }
 
 impl OperatorScope {
     fn covers(&self, line: &LineDefinition) -> bool {
         self.all_operators || line.operators.iter().any(|op| self.operators.contains(op))
+    }
+
+    /// Whether the incident is about `operator`: one of its codes, or named
+    /// by a summary without any.
+    fn is_about(&self, operator: &str) -> bool {
+        self.operators.iter().any(|op| op == operator) || self.named.contains(&operator)
+    }
+
+    /// The incident's operators `m`'s keywords name, when those names are all
+    /// `m` matched on; empty when anything else puts the incident on its line.
+    fn named_only(&self, m: &Match<'_>) -> Vec<&'static str> {
+        if m.scope != MatchScope::KeywordOnly {
+            return Vec::new();
+        }
+        m.evidence
+            .keywords
+            .iter()
+            .map(|keyword| operator_named(keyword).filter(|op| self.is_about(op)))
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_default()
     }
 }
 
@@ -745,7 +825,7 @@ fn match_one<'a>(
     let operator_overlap: Vec<String> = line
         .operators
         .iter()
-        .filter(|op| scope.operators.contains(op))
+        .filter(|op| scope.is_about(op))
         .cloned()
         .collect();
     let mut station_hits: Vec<String> = incident
@@ -12415,12 +12495,18 @@ mod tests {
 
         assert_eq!(
             matcher.affected_line_ids(&inc, &StationGazetteer::default()),
-            vec!["elizabeth-line".to_string()],
-            "the matcher attributes this to the Elizabeth line by keyword, with no station \
-             codes involved -- and to the Elizabeth line ONLY: its two branch lines share the \
-             XR operator code but got no keyword hit, so the cross-line OperatorOnly filter \
-             correctly drops them rather than claiming a Shenfield-branch-specific incident \
-             affects Heathrow too"
+            [
+                "elizabeth-heathrow",
+                "elizabeth-line",
+                "elizabeth-shenfield"
+            ],
+            "without station names no place resolves, and \"Elizabeth line\" is the \
+             operator's name (DS-1312): every line of the operator"
+        );
+        assert_eq!(
+            matcher.affected_line_ids(&inc, &real_gazetteer()),
+            ["elizabeth-line", "elizabeth-shenfield"],
+            "with station names, not the Heathrow branch"
         );
     }
 
@@ -14270,6 +14356,131 @@ mod tests {
                 .map(|id| (id.to_string(), MatchScope::OperatorOnly))
                 .collect();
         assert_eq!(found, expected);
+    }
+
+    /// The names of `found`'s operator-only and keyword matches.
+    fn by_scope(found: &[(String, MatchScope)], scope: MatchScope) -> Vec<&str> {
+        found
+            .iter()
+            .filter(|(_, s)| *s == scope)
+            .map(|(id, _)| id.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn an_operators_name_reaches_every_line_of_the_operator() {
+        for operators in [&["GR"][..], &["ZN"], &[]] {
+            let found = evidence("LNER trains may be delayed", "", operators);
+            assert_eq!(
+                by_scope(&found, MatchScope::KeywordOnly),
+                ["lner-ecml"],
+                "{operators:?}"
+            );
+            assert_eq!(
+                by_scope(&found, MatchScope::OperatorOnly),
+                ["lner-hull", "lner-leeds", "lner-lincoln"],
+                "{operators:?}"
+            );
+        }
+        let found = evidence("Elizabeth line trains may be delayed", "", &["XR"]);
+        assert_eq!(
+            ids(&found),
+            [
+                "elizabeth-heathrow",
+                "elizabeth-line",
+                "elizabeth-shenfield"
+            ]
+        );
+        let found = evidence("Lumo trains may be delayed", "", &["LD"]);
+        assert_eq!(ids(&found), ["lumo", "lumo-euston-stirling"]);
+    }
+
+    #[test]
+    fn an_operators_name_beside_a_line_or_a_place_does_not_widen_the_notice() {
+        let found = evidence("LNER: delays on the East Coast Main Line", "", &["GR"]);
+        assert_eq!(ids(&found), ["lner-ecml"]);
+        let found = evidence("Elizabeth line: delays on the Heathrow branch", "", &["XR"]);
+        assert_eq!(ids(&found), ["elizabeth-heathrow", "elizabeth-line"]);
+        let found = evidence(
+            "LNER trains delayed between Newark and Lincoln",
+            "",
+            &["GR"],
+        );
+        assert_no_operator_only(&found);
+        // Another operator's name, in a notice that is not about it.
+        let found = evidence("Tickets accepted on LNER", "", &["HT"]);
+        assert_eq!(ids(&found), ["hull-trains"]);
+        // A description that only mentions the operator.
+        let found = evidence("Some trains may be busy", "Use LNER instead.", &["ZN"]);
+        assert_eq!(ids(&found), ["lner-ecml"]);
+    }
+
+    #[test]
+    fn a_brand_of_another_operator_still_means_its_line() {
+        // Gatwick Express is GX's name, not Southern's.
+        for operators in [&["SN"][..], &["SN", "GX"], &["GX"]] {
+            let found = evidence("Gatwick Express trains may be delayed", "", operators);
+            assert_eq!(
+                ids(&found),
+                ["southern-brighton-main-line"],
+                "{operators:?}"
+            );
+        }
+        let found = evidence("Stansted Express trains may be delayed", "", &["LE"]);
+        assert_eq!(ids(&found), ["greater-anglia-stansted-express"]);
+    }
+
+    /// DS-1312: a line somebody made themselves has no keywords, so it is
+    /// matched beside the operator's named line or not at all.
+    #[test]
+    fn an_operators_name_reaches_a_custom_line_of_the_operator() {
+        let registry = SegmentRegistry::new(&load_all_lines());
+        for (name, operator) in OPERATOR_NAMES {
+            let mut lines = load_all_lines();
+            let mut own = lines["lner-hull"].clone();
+            own.id = "custom-own".to_string();
+            own.operators = vec![operator.to_string()];
+            // Southern runs Gatwick Express trains too.
+            if operator == "GX" {
+                own.operators.push("SN".to_string());
+            }
+            lines.insert(own.id.clone(), own);
+            let summary = format!("{name} trains may be delayed");
+            let inc = incident("DS-1312", &summary, "", &[operator], &[]);
+            let found: Vec<&str> =
+                super::lines_affected_by(&inc, &lines, &registry, &real_gazetteer())
+                    .into_iter()
+                    .map(|m| m.line.id.as_str())
+                    .collect();
+            assert!(found.contains(&"custom-own"), "{name}: {found:?}");
+        }
+    }
+
+    /// Every line keyword that is an operator's name is in
+    /// [`OPERATOR_NAMES`], with that operator's code, and nothing else is.
+    #[test]
+    fn operator_names_are_the_line_keywords_that_name_an_operator() {
+        let path = crate::manifest_dir!().join("../../reference-data/toc-codes.csv");
+        let raw = std::fs::read_to_string(&path).expect("toc-codes.csv should be readable");
+        let mut expected: Vec<(String, String)> = raw
+            .lines()
+            .skip(1)
+            .filter_map(|row| row.split_once(','))
+            .map(|(code, name)| (name.to_lowercase(), code.to_string()))
+            .collect();
+        // Not in the list: the Elizabeth line's name before it opened.
+        expected.push(("crossrail".to_string(), "XR".to_string()));
+        let keywords: HashSet<String> = load_all_lines()
+            .values()
+            .flat_map(|line| line.match_keywords.iter().map(|kw| kw.to_lowercase()))
+            .collect();
+        expected.retain(|(name, _)| keywords.contains(name));
+        expected.sort();
+        let listed: Vec<(String, String)> = OPERATOR_NAMES
+            .iter()
+            .map(|(name, code)| (name.to_lowercase(), (*code).to_string()))
+            .collect();
+        assert_eq!(listed, expected);
     }
 
     #[test]
