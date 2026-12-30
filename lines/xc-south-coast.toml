@@ -14,9 +14,8 @@ operators = ["XC"]
 # up "owning" every SWML local halt for incident-matching purposes -- the
 # wrong operator's line owning these stations. `xc-manchester.toml` has the
 # identical shape at its own Wolverhampton-Birmingham Stour Valley stops.
-# Fixing this properly (adding an SWR Southampton-Bournemouth stopping-service
-# file) is a bigger task than this review's scope -- flagged here for a
-# future pass rather than attempted piecemeal.
+# UPDATE (2026-12-29): `swr-south-west-main.toml` now lists the ones its own
+# trains call at. This file still has to drop them.
 destination_crs_filter = ["BMH", "SOU", "RDG", "OXF", "BAN"]
 sample_stations = ["BAN", "OXF", "RDG", "SOU"]
 # No match_keywords: no route name the Knowledgebase uses consistently, and
