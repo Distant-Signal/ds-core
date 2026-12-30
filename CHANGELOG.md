@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.26.0 (2026-12-30)
+
+- Hold the trains of every journey version, not only the current legs' (#210)
+- Add a place for when a session's user last authenticated (#212)
+- Add a record of what each train of a journey really did (#211)
+
+The schema for keeping a journey's earlier versions with what their trains did, and for when a session's user last authenticated. Users see no change until services use it.
+
+**Migrations** (7, all additive):
+
+- `20261230170000_journey_revision_legs_train_index.sql` and `20261230170030_journey_revision_legs_trains_id_index.sql`: two indexes on `journey_revision_legs`, built `CONCURRENTLY`.
+- `20261230170100_journey_version_trains.sql`: the view `journey_version_trains`, each train and its own date in the current or any earlier version of a journey. It names no user or journey and gives no count.
+- `20261230180000_sessions_authenticated_at.sql`: `sessions.authenticated_at`, from the ID token's `auth_time`. NULL means not known and must count as not recent. There is no backfill.
+- `20261230190000_journey_train_records.sql`: the table `journey_train_records`, what each train of a journey really did. It is deleted with the journey, and refuses station boards as a source.
+- `20261230190100_journey_revision_legs_window.sql`: a leg's time window on `journey_revision_legs` (`depart_after`, `depart_before`, `arrive_after`, `arrive_before`). NULL on existing versions means not recorded.
+- `20261230190200_tracked_stop_targets_earlier_versions.sql`: `ingest_tracked_stop_targets` and `ingest_tracked_stop_arrival_targets` also list the stops of an earlier version while its record is `following`. Their new last column, `current_journey`, is false for those. They list what they did before until the api writes records.
+
+**Grants** (the roles Job applies them):
+
+- `journey_version_trains`: SELECT for `aggregator` and `writer`, and no other service role.
+- `journey_train_records`: SELECT, INSERT, UPDATE and DELETE for `api`, and no other service role.
+- The new columns and the two polling views need none: `api` has both tables whole, and `ldbws_ro` keeps SELECT on the views.
+
+**API** (breaking, hence a minor release): `TrackedStopTarget` and `TrackedStopArrivalTarget` gain a field, `current_journey`, and their readers list the stops of current journeys first.
+
+**Behaviour**: `prune_train_history_reporting_forced` and the functions built on it keep the Irish board history of every version's trains, tracked or not, up to the same hard bound.
+
+**Consumers**:
+
+- **`ds-migrate` v0.26.0 must run, and the grants be applied, before any service built on this core.** Services on an older core keep working against the migrated database.
+- **ds-pollers** (`poller-ldbws`) moves its tag and keeps current journeys first wherever it sorts the targets again.
+- **ds-api must not write `journey_train_records` before that `poller-ldbws` is live.** The poller has a request limit per cycle, and the older one would let trains people have left compete equally with trains they are on.
+- **ds-workers** (`aggregator`) needs code to hold these trains. **ds-ingest** (`ingest-writer`) gets the Irish prune with its tag alone.
+- **Rolling back** either of those two deletes the data they held past its ordinary window, for good. Fix forward instead.
+- **ds-deploy** pins `ds-migrate` v0.26.0 and `core-version`, and vendors the new access files, first.
+- **Timing**: five of the files give up after 5 seconds if a table they change is locked. Each can simply be run again.
+- **The website** needs nothing: `site-credits.json` is the same.
+
+**No Redis ACL change.**
+
 ## v0.25.0 (2026-12-30)
 
 - Fill a train's route into journey legs before subscriptions (#193)
