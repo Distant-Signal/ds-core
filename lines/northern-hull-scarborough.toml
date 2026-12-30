@@ -61,6 +61,10 @@ operators = ["NT"]
 #   starting this file).
 sample_stations = ["HUL", "BDT", "SCA"]
 destination_crs_filter = ["SCA"]
+# Bridlington to York trains by way of Hull fit that line best. This keeps
+# them the Hull to Scarborough line's own too.
+trunk_for = ["northern-hull-york"]
+
 match_keywords = ["Yorkshire Coast Line", "Hull to Scarborough line"]
 # The real line's own branded/article name (now correctly reclaimed from
 # `northern-yorkshire-coast.toml`, which no longer misuses it) plus a plain-

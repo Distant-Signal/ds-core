@@ -1,0 +1,89 @@
+id = "northern-brigg-line"
+name = "Brigg Line (Sheffield - Gainsborough - Cleethorpes)"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's one train each way a day, Mondays to Fridays, between Sheffield
+# and Cleethorpes by way of Gainsborough Central and Brigg. Gainsborough
+# Central, Kirton Lindsey and Brigg have no other trains, and were on no line.
+#
+# Sheffield to Retford is northern-sheffield-lincoln.toml's track, and Barnetby to Cleethorpes
+# that of the TransPennine and East Midlands lines. The whole route stays on
+# this line's own segment all the same, like southern-redhill-tonbridge.toml: sharing would
+# make every incident at those lines' stations read as one on shared track
+# because of one train a day. The shared stations are baselined as
+# exclusive-on-several-lines.
+#
+# The trains pass the stations between Sheffield and Worksop. The sample
+# stations are the three only this train calls at.
+# Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 26), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["GNB", "KTL", "BGG"]
+match_keywords = ["Brigg Line"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+# Retford's low-level platforms, which these trains use, have a CRS of their
+# own in the timetable (see northern-sheffield-lincoln.toml).
+[crs_aliases]
+XRO = "RET"
+
+[[stations]]
+crs = "SHF"
+role = "terminus"
+segment = "northern-brigg-line"
+# Sheffield.
+
+[[stations]]
+crs = "WRK"
+role = "minor"
+segment = "northern-brigg-line"
+# Worksop.
+
+[[stations]]
+crs = "RET"
+role = "major"
+segment = "northern-brigg-line"
+# Retford.
+
+[[stations]]
+crs = "GNB"
+role = "minor"
+segment = "northern-brigg-line"
+# Gainsborough Central. Not Gainsborough Lea Road (GBL), on the line to Lincoln.
+
+[[stations]]
+crs = "KTL"
+role = "minor"
+segment = "northern-brigg-line"
+# Kirton Lindsey.
+
+[[stations]]
+crs = "BGG"
+role = "minor"
+segment = "northern-brigg-line"
+# Brigg.
+
+[[stations]]
+crs = "BTB"
+role = "minor"
+segment = "northern-brigg-line"
+# Barnetby.
+
+[[stations]]
+crs = "GMB"
+role = "major"
+segment = "northern-brigg-line"
+# Grimsby Town.
+
+[[stations]]
+crs = "CLE"
+role = "terminus"
+segment = "northern-brigg-line"
+# Cleethorpes.

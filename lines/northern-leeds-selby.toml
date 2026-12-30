@@ -64,8 +64,7 @@ delay_threshold_minutes = 10
 # segment name despite running literally the same physical trains
 # alongside LNER ("per the task brief's standalone-operator exception...
 # NO segment name here is shared with any lner-*.toml file") -- this
-# file's own South Milford-onward stations keep their own exclusive
-# `northern-leeds-selby` segment. This is reinforced by this being a
+# file's own South Milford-onward stations share no segment with them. This is reinforced by this being a
 # genuinely different service tier: Northern's local stopping pattern calls
 # at Eastrington and Wressle, which neither LNER's nor Hull Trains' own
 # station lists include at all. Station-level overlap at SBY/HOW/BUH/HUL is
@@ -98,6 +97,13 @@ delay_threshold_minutes = 10
 # carries the new shared name, not the old exclusive one; `northern-leeds-
 # selby`'s own exclusive continuation now starts at the next station, South
 # Milford, unchanged from before.
+#
+# --- Selby to Eastrington: shared with the Hull - York trains (2026-12-29) ---
+# `northern-hull-york.toml` runs over the same track from Selby to Hull, so SBY,
+# WRS, HOW and EGN carry `northern-selby-gilberdyke`. Their order is corrected
+# too: this file had Eastrington next to Selby and Wressle next to
+# Gilberdyke, the wrong way round. South Milford is now the only station on
+# `northern-leeds-selby`.
 #
 # --- Station list, open/closed status and CRS sourcing ---
 # Per Template:Selby Line's own routemap icons (current/open stations
@@ -152,39 +158,37 @@ segment = "northern-leeds-micklefield"
 crs = "SOM"
 role = "minor"
 segment = "northern-leeds-selby"
-# South Milford. A short curve south of here links to the separate,
-# unmodelled Dearne Valley Line (Sheffield-York via Sherburn-in-Elmet/
-# Church Fenton, at Gascoigne Wood Junction) -- a real, sourced, documented
-# gap; no station on that curve is listed here or by any other file in
-# this catalogue, so nothing to share a segment with.
+# South Milford. The Hull - York and Sheffield - York trains
+# (northern-hull-york.toml, northern-sheffield-york.toml) run by way of Sherburn-in-Elmet
+# instead, and do not call here.
 
 [[stations]]
 crs = "SBY"
 role = "junction"
-segment = "northern-leeds-selby"
+segment = "northern-selby-gilberdyke"
 # Selby -- also an `lner-hull.toml`/`hull-trains.toml` station (their own
 # King's Cross approach joins here). See the overlap note above.
 
 [[stations]]
-crs = "EGN"
+crs = "WRS"
 role = "minor"
-segment = "northern-leeds-selby"
-# Eastrington -- not called at by LNER's or Hull Trains' own King's
-# Cross-Hull services.
+segment = "northern-selby-gilberdyke"
+# Wressle -- not called at by LNER's or Hull Trains' own King's Cross-Hull
+# services.
 
 [[stations]]
 crs = "HOW"
 role = "minor"
-segment = "northern-leeds-selby"
+segment = "northern-selby-gilberdyke"
 # Howden -- also an `hull-trains.toml` station; CRS reused unchanged from
 # that file.
 
 [[stations]]
-crs = "WRS"
+crs = "EGN"
 role = "minor"
-segment = "northern-leeds-selby"
-# Wressle -- not called at by LNER's or Hull Trains' own King's Cross-Hull
-# services.
+segment = "northern-selby-gilberdyke"
+# Eastrington -- not called at by LNER's or Hull Trains' own King's
+# Cross-Hull services.
 
 # Gilberdyke to Hull is also the Goole - Hull track `northern-doncaster-hull.toml`
 # uses, so those stations carry the shared `northern-gilberdyke-hull-trunk`

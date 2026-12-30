@@ -1,0 +1,86 @@
+id = "northern-sheffield-doncaster"
+name = "Sheffield to Doncaster Line"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's stopping trains between Sheffield, Doncaster and Adwick, about
+# every hour. tpe-south.toml passes their smaller stations and
+# northern-wakefield-line.toml turns off at Swinton, so Mexborough and Conisbrough were on
+# no line. Northern's fast trains between Sheffield, Doncaster, Hull and
+# Scarborough use this track too.
+#
+# Segments:
+#   SHF - MHS - RMC - SWN | MEX - CNS | DON - BYK - AWK
+#   [------- (1) -------]  [-- (2) --] [----- (3) ----]
+#   (1) northern-sheffield-moorthorpe, shared with northern-wakefield-line.toml and
+#       northern-sheffield-york.toml, which leave at Swinton
+#   (2) northern-sheffield-doncaster, this line's own
+#   (3) northern-doncaster-adwick, shared with northern-wakefield-line.toml's Doncaster branch
+#
+# The sample stations are ones only these trains call at, so there is no
+# destination filter. Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Tables 21 and 22), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["MEX", "CNS"]
+match_keywords = ["Sheffield to Doncaster", "Doncaster to Sheffield"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "SHF"
+role = "terminus"
+segment = "northern-sheffield-moorthorpe"
+# Sheffield.
+
+[[stations]]
+crs = "MHS"
+role = "major"
+segment = "northern-sheffield-moorthorpe"
+# Meadowhall Interchange.
+
+[[stations]]
+crs = "RMC"
+role = "minor"
+segment = "northern-sheffield-moorthorpe"
+# Rotherham Central.
+
+[[stations]]
+crs = "SWN"
+role = "junction"
+segment = "northern-sheffield-moorthorpe"
+# Swinton (South Yorkshire). Not Swinton (Manchester), SNN.
+
+[[stations]]
+crs = "MEX"
+role = "minor"
+segment = "northern-sheffield-doncaster"
+# Mexborough.
+
+[[stations]]
+crs = "CNS"
+role = "minor"
+segment = "northern-sheffield-doncaster"
+# Conisbrough.
+
+[[stations]]
+crs = "DON"
+role = "junction"
+segment = "northern-doncaster-adwick"
+# Doncaster.
+
+[[stations]]
+crs = "BYK"
+role = "minor"
+segment = "northern-doncaster-adwick"
+# Bentley (South Yorkshire).
+
+[[stations]]
+crs = "AWK"
+role = "terminus"
+segment = "northern-doncaster-adwick"
+# Adwick.
