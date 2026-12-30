@@ -182,7 +182,8 @@ pub struct Association {
     pub ts: DateTime<Utc>,
 }
 
-/// Darwin stopped tracking a service.
+/// Darwin stopped tracking a service. A later schedule message can list the
+/// service as active again, even one that has finished (`ds_store::darwin`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deactivated {
     pub rid: String,
