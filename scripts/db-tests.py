@@ -234,6 +234,19 @@ PASSES: Mapping[str, tuple[Step, ...]] = {
             "aggregator",
             test_target="aggregator_prune_guard",
         ),
+        # The trains of every journey version (DS-1369), as the two roles that
+        # read the view and can't see whose journey a train is in.
+        per_service(
+            "ds-store",
+            "aggregator",
+            test_target="journey_version_trains",
+            filters=("the_view_",),
+        ),
+        per_service(
+            "ds-store",
+            "writer",
+            test_target="journey_version_trains",
+        ),
     ),
 }
 

@@ -1295,6 +1295,8 @@ BEGIN
         ('ingest_custom_line_stations', 'ldbws_ro', 'SELECT', ''),
         ('ingest_tracked_stop_targets', 'ldbws_ro', 'SELECT', ''),
         ('ingest_tracked_stop_arrival_targets', 'ldbws_ro', 'SELECT', ''),
+        ('journey_version_trains', 'aggregator', 'SELECT', ''),
+        ('journey_version_trains', 'writer', 'SELECT', ''),
         ('darwin_previous_workings', 'api', 'SELECT', ''),
         ('darwin_previous_workings', 'notifier', 'SELECT', '')) AS v(tbl, kind, priv, cols)
         WHERE to_regclass(format('public.%I', v.tbl)) IS NOT NULL

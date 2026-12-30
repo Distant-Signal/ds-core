@@ -223,6 +223,7 @@ class RunTests(unittest.TestCase):
             **self.env,
             "DATABASE_URL_API": "postgres://api",
             "DATABASE_URL_AGGREGATOR": "postgres://aggregator",
+            "DATABASE_URL_WRITER": "postgres://writer",
         }
         status, out = self.run_pass("narrow", env)
         self.assertEqual(status, 0, out)
@@ -233,7 +234,12 @@ class RunTests(unittest.TestCase):
         self.assertIn("--extract-to", extract)
         self.assertEqual(
             [c["database_url"] for c in calls[1:]],
-            ["postgres://api", "postgres://aggregator"],
+            [
+                "postgres://api",
+                "postgres://aggregator",
+                "postgres://aggregator",
+                "postgres://writer",
+            ],
         )
         self.assertEqual({c["narrowed"] for c in calls}, {"api,aggregator"})
         for call in calls[1:]:

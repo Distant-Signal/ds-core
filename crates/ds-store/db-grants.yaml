@@ -631,6 +631,11 @@ views:
   ingest_custom_line_stations: {class: internal, grants: {ldbws_ro: S}}
   ingest_tracked_stop_targets: {class: internal, grants: {ldbws_ro: S}}
   ingest_tracked_stop_arrival_targets: {class: internal, grants: {ldbws_ro: S}}
+  # Every train in any version of a journey, and nothing about whose
+  # (DS-1369): what the aggregator's prunes and the writer's prune of the
+  # Irish train history hold data for. `internal`, so read_shared gives it to
+  # nobody else.
+  journey_version_trains: {class: internal, grants: {aggregator: S, writer: S}}
   # Each train's previous working by Darwin's live next-working links
   # (DS-152), read by the api's and the notifier's late-start prediction.
   darwin_previous_workings: {class: derived, grants: {api: S, notifier: S}}
