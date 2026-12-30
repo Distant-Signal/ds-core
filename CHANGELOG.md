@@ -1,5 +1,52 @@
 # Changelog
 
+## v0.25.0 (2026-12-30)
+
+- Fill a train's route into journey legs before subscriptions (#193)
+- Add the South Western main line's missing stations (#194)
+- Add Southern's missing Sussex and Surrey stations (#195)
+- Add the missing stations south of Manchester (#196)
+- Correct the station order on four lines (#201)
+- Give tram and Tube board times right on the days the clocks change (#198)
+- Add the South West Main Line's stopping stations (#202)
+- Add missing Lancashire and Merseyside stations (#197)
+- Add missing Yorkshire and north-east stations (#199)
+- Add missing Midlands, Cheshire and Suffolk stations (#200)
+- Regenerate the pass-through stations for the new lines (#204)
+- Keep operator-wide notices that name the operator (#206)
+- Read a custom line's operators as the catalogue's codes (#207)
+- Say that an open Darwin service may have finished (#208)
+
+79 open stations that were on no line now are, on 16 new lines and 12 existing ones. The catalogue goes from 255 lines to 271. No line is removed and no line id changes, so everything saved against a line still resolves.
+
+**New lines**: `greater-anglia-ipswich-peterborough`, `gwr-gloucester-worcester`, `lnwr-birmingham-liverpool`, `northern-brigg-line`, `northern-crewe-manchester`, `northern-ellesmere-port-helsby`, `northern-hull-york`, `northern-liverpool-newton-manchester`, `northern-newcastle-chathill`, `northern-sheffield-doncaster`, `northern-sheffield-york`, `northern-stalybridge-bolton-wigan`, `northern-stoke-manchester`, `northern-styal-line`, `southern-wivelsfield-lewes`, `swr-eastleigh-fareham`.
+
+**Renamed**, as they now go further: `northern-erewash-valley` (to Sheffield), `northern-liverpool-st-helens-wigan` (to Preston), `southern-metro-sutton` (to Epsom).
+
+**API** (breaking, hence a minor release): `ds_store::trains::fill_route_into_subscribers` takes a `&mut PgConnection` instead of any executor. It now fills a train's journey legs before its subscriptions, so it can no longer deadlock with deleting a journey.
+
+**Behaviour**:
+
+- **Incidents** match the new lines and stations. The pass-through file is regenerated, so an incident between two places also reaches more of the lines whose trains pass there.
+- **Notices about a whole operator** stay on all of its lines when they use its name (#206). Eleven names are also a line's keyword: LNER, Elizabeth line, Crossrail, Lumo, c2c, Grand Central, Heathrow Express, Hull Trains, Island Line, Gatwick Express and Stansted Express. Naming one used to leave the notice on that line alone. The lines that gain it show Minor Delays at most.
+- **Custom lines saved with an operator's own code** are read with the catalogue's code (#207). London Northwestern Railway (`LN`) and West Midlands Railway (`WM`) are `LM` there, so these lines now get their notices, trains and delay figures.
+- **Notifications**: the first deploy may send a one-off burst, for notices already running that now reach more lines.
+- **Delay figures** change on the day `schedule-reference` first publishes with this catalogue: trains move from the nearest line they touched to their own. The largest moves are off the Buxton, Clitheroe, Alton, Northumberland, Selby, Golden Valley and Euston - Crewe lines. Figures already stored are not recalculated.
+- **Tram and Tube boards** show the right times on the days the clocks change, next on 28 March 2027.
+
+**Consumers**, all of which build the catalogue in and so need a new build to see it:
+
+- **ds-workers** needs a code change with the bump: `&mut tx` instead of `&mut *tx` in `crates/notifier/src/queries.rs`.
+- **ds-api**, **ds-ingest** and **ds-pollers** move their tag. In ds-api it reaches the api and `schedule-reference`, which are pinned separately.
+- **ds-deploy** pins `ds-migrate` v0.25.0 and `core-version` first. The access files are the same.
+- **The website** needs nothing: `site-credits.json` is the same.
+- **Deploy order**: any is safe. `ds-migrate` goes first, as every image's core must be at most its version. A new line has no trains or delay figures until `schedule-reference` runs this core and then publishes a delivery: restarting it does not publish the last one again.
+- **Live status and the archive agree** only once ds-api, ds-ingest, ds-pollers and ds-workers are all on v0.25.0. Until then the same notice can be on different lines in each: ds-workers sets the live status, ds-pollers (`poller-incidents`) stores the archive's lines, ds-ingest recalculates past ones, and ds-api reads custom lines and lists the catalogue.
+- **After the deploy**, run ds-ingest's `writer-maintenance backfill-incident-lines` once, from the new image. It gives past incidents the new lines; current ones get them on the next poll.
+- **Schema gate**: a service still on v0.22.9 or older also takes up v0.22.10's migrations, so run `ds-migrate` v0.22.10 or later before deploying it on this core.
+
+**No migration. No grants change. No Redis ACL change.**
+
 ## v0.24.0 (2026-12-26)
 
 - Pin how a stream entry's time is read and written (#190)
