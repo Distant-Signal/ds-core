@@ -312,6 +312,9 @@ tables:
   # current revision's booked times; regular journeys phase 2, §5.1).
   journey_revisions: {class: personal, grants: {api: SIUD, notifier: [{privileges: S, columns: [id, journey_id, revision_no]}]}}
   journey_revision_legs: {class: personal, grants: {api: SIUD, notifier: [{privileges: S, columns: [revision_id, position, source_leg_id, kind, trains_id, booked_departure, planned_departure]}]}}
+  # What each train of a journey really did (DS-1370). The api alone: the
+  # prunes read the trains to hold from the view journey_version_trains.
+  journey_train_records: {class: personal, grants: {api: SIUD}}
   journey_breaks: {class: personal, grants: {api: SIUD, notifier: [S, {privileges: U, columns: [notified_at, notified_severity]}]}}
   notification_preferences: {class: personal, grants: {api: SIUD, notifier: S}}
   # Quiet hours (DS-153): pushes held until the user's quiet hours end,
