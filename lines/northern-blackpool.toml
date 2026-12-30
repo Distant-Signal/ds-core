@@ -7,6 +7,9 @@ operators = ["NT"]
 destination_crs_filter = ["BPN", "PRE", "BON"]
 sample_stations = ["BPN", "PFY", "PRE"]
 match_keywords = ["Blackpool line", "Blackpool North"]
+# The Liverpool - Blackpool North trains fit northern-liverpool-st-helens-wigan.toml best;
+# they are this line's own too, from Leyland to Blackpool.
+trunk_for = ["northern-liverpool-st-helens-wigan"]
 
 # --- Naming correction (Yorkshire/real-world-sanity review, 2026-09-21) ---
 # "Blackpool Line" is not a real brand name used by Northern, the National
@@ -43,12 +46,15 @@ match_keywords = ["Blackpool line", "Blackpool North"]
 # in between (Clifton, Kearsley, Farnworth, Moses Gate) are real and open,
 # but per their own Wikipedia service-pattern sections they're only called
 # at by the separate Manchester Victoria/Stalybridge <-> Bolton <-> Southport
-# (via Wigan Wallgate) stopping service, not this line - left out.
+# (via Wigan Wallgate) stopping service, not this line - left out. They are
+# on northern-stalybridge-bolton-wigan.toml.
 #
 # Bolton to Preston (via Chorley) now lists its full local calling pattern.
 # Farington (closed 1960, demolished) and Euxton Balshaw Lane (a real open
 # station, but on the parallel WCML Wigan-Preston stretch served by the
-# separate Blackpool North <-> Liverpool Lime Street line, not this one)
+# separate Blackpool North <-> Liverpool Lime Street line, not this one:
+# northern-liverpool-st-helens-wigan.toml, which joins south of Leyland and shares
+# `northern-leyland-preston` with this file)
 # were checked and left out as not served by this line's trains.
 #
 # TIPLOCs for the newly added stations below couldn't be independently
@@ -123,14 +129,14 @@ segment = "northern-blackpool"
 [[stations]]
 crs = "LEY"
 role = "major"
-segment = "northern-blackpool"
+segment = "northern-leyland-preston"
 # Leyland
 
 [[stations]]
 crs = "PRE"
 tiploc = "PRST"
 role = "junction"
-segment = "northern-blackpool"
+segment = "northern-leyland-preston"
 
 [[stations]]
 crs = "KKM"

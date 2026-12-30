@@ -1,0 +1,121 @@
+id = "northern-stalybridge-bolton-wigan"
+name = "Stalybridge to Wigan Line (via Manchester Victoria and Bolton)"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's stopping trains from Stalybridge by way of Manchester Victoria and
+# Bolton to Wigan Wallgate, most of them going on to Southport. No line ran
+# from Bolton to Wigan or stopped between Salford and Bolton, so
+# Ashton-under-Lyne, Clifton, Kearsley, Farnworth, Moses Gate and Westhoughton
+# were on no line. northern-manchester-southport.toml runs from Victoria to Wigan by way of
+# Atherton, and already lists Wigan to Southport.
+#
+# Trains from Manchester Oxford Road to Southport also call at Westhoughton.
+#
+# Segments:
+#   SYB - AHN | MCV - SFD | SLD ... BON | WHG | HIN - INC - WGW
+#   [-- (1) --]  [- (2) --] [--- (3) --]  (1)  [----- (2) -----]
+#   (1) northern-stalybridge-bolton-wigan, this line's own
+#   (2) northern-atherton-line, shared with the Southport and Kirkby lines, which leave
+#       after Salford and are met again at Hindley
+#   (3) northern-bolton-trunk, shared with the Blackpool and Clitheroe lines, which pass
+#       the stations between Salford Crescent and Bolton
+#
+# Only one train each way a day calls at Clifton. The sample stations are ones
+# only these trains call at, so there is no destination filter.
+# Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Tables 98 and 101), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["AHN", "KSL", "WHG"]
+match_keywords = ["Stalybridge to Southport", "Southport to Stalybridge"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "SYB"
+role = "terminus"
+segment = "northern-stalybridge-bolton-wigan"
+# Stalybridge.
+
+[[stations]]
+crs = "AHN"
+role = "minor"
+segment = "northern-stalybridge-bolton-wigan"
+# Ashton-under-Lyne.
+
+[[stations]]
+crs = "MCV"
+role = "major"
+segment = "northern-atherton-line"
+# Manchester Victoria.
+
+[[stations]]
+crs = "SFD"
+role = "junction"
+segment = "northern-atherton-line"
+# Salford Central.
+
+[[stations]]
+crs = "SLD"
+role = "junction"
+segment = "northern-bolton-trunk"
+# Salford Crescent.
+
+[[stations]]
+crs = "CLI"
+role = "minor"
+segment = "northern-bolton-trunk"
+# Clifton (Greater Manchester). Not Clifton Down (CFN), Bristol.
+
+[[stations]]
+crs = "KSL"
+role = "minor"
+segment = "northern-bolton-trunk"
+# Kearsley.
+
+[[stations]]
+crs = "FNW"
+role = "minor"
+segment = "northern-bolton-trunk"
+# Farnworth.
+
+[[stations]]
+crs = "MSS"
+role = "minor"
+segment = "northern-bolton-trunk"
+# Moses Gate.
+
+[[stations]]
+crs = "BON"
+role = "junction"
+segment = "northern-bolton-trunk"
+# Bolton.
+
+[[stations]]
+crs = "WHG"
+role = "minor"
+segment = "northern-stalybridge-bolton-wigan"
+# Westhoughton.
+
+[[stations]]
+crs = "HIN"
+role = "junction"
+segment = "northern-atherton-line"
+# Hindley. The line from Atherton joins here.
+
+[[stations]]
+crs = "INC"
+role = "minor"
+segment = "northern-atherton-line"
+# Ince (Greater Manchester). Not Ince & Elton (INE), Cheshire.
+
+[[stations]]
+crs = "WGW"
+role = "terminus"
+segment = "northern-atherton-line"
+# Wigan Wallgate. Not Wigan North Western (WGN).

@@ -111,6 +111,15 @@ role = "terminus"
 segment = "northern-guide-bridge"
 
 [[stations]]
+crs = "ADK"
+role = "minor"
+segment = "northern-guide-bridge"
+# Ardwick. Added 2026-12-29: it was on no line. One train a day calls, from
+# Hadfield to Manchester, Mondays to Saturdays. The other lines on this track
+# pass it. Sources: Network Rail's electronic National Rail Timetable, December
+# 2026 (Table 97), and its Wikipedia article.
+
+[[stations]]
 crs = "ABY"
 role = "minor"
 segment = "northern-guide-bridge"

@@ -2707,6 +2707,74 @@ mod tests {
         }
     }
 
+    #[test]
+    fn lancashire_and_merseyside_stations_are_on_their_lines() {
+        // Stations that were on no line until December 2026.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for (crs, operator, line, scope) in [
+            (
+                "RNH",
+                "NT",
+                "northern-liverpool-newton-manchester",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "HUY",
+                "NT",
+                "northern-liverpool-newton-manchester",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "EBA",
+                "NT",
+                "northern-liverpool-st-helens-wigan",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "LEY",
+                "NT",
+                "northern-liverpool-st-helens-wigan",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "KSL",
+                "NT",
+                "northern-stalybridge-bolton-wigan",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "WHG",
+                "NT",
+                "northern-stalybridge-bolton-wigan",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "ADK",
+                "NT",
+                "northern-glossop-hadfield",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "HHB",
+                "NT",
+                "northern-bentham-line",
+                MatchScope::ExclusiveSegment,
+            ),
+        ] {
+            let inc = incident(
+                "GAP-1",
+                "Signal failure",
+                "Trains may be delayed.",
+                &[operator],
+                &[crs],
+            );
+            let matches = lines_affected_by(&inc, &lines, &registry);
+            let found = matches.iter().find(|m| m.line.id == line);
+            assert_eq!(found.map(|m| m.scope), Some(scope), "{crs} on {line}");
+        }
+    }
+
     // Task 2.2: `lines/northern-blackpool.toml` gained the full Bolton to
     // Preston (via Chorley) local calling pattern, previously omitted. CRL
     // (Chorley) is strictly between the file's existing BON and PRE entries

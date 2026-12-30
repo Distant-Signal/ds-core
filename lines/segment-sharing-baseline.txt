@@ -98,11 +98,11 @@ exclusive-on-several-lines DVP southeastern-chatham southeastern-highspeed south
 exclusive-on-several-lines EAG grand-central northern-tees-valley tpe-north-teesside
 exclusive-on-several-lines ECR southern-oxted-uckfield southern-west-london
 exclusive-on-several-lines EDB cross-country lner-ecml lumo scotrail-borders-railway scotrail-north-berwick tpe-anglo-scottish tpe-borders wcml-scotland
-exclusive-on-several-lines EDG northern-liverpool-st-helens-wigan northern-liverpool-warrington-manchester
 exclusive-on-several-lines EDY northern-styal-line tfw-chester-manchester
 exclusive-on-several-lines ELD southern-brighton-main-line thameslink-southern
 exclusive-on-several-lines ELS thameslink-bedford thameslink-rainham
 exclusive-on-several-lines ELY emr-regional great-northern-kings-lynn greater-anglia-breckland-line xc-stansted
+exclusive-on-several-lines ERL northern-liverpool-newton-manchester tfw-chester-manchester
 exclusive-on-several-lines ESL swr-eastleigh-fareham swr-romsey-salisbury swr-south-west-main xc-south-coast
 exclusive-on-several-lines ESM greater-anglia-west-anglia xc-stansted
 exclusive-on-several-lines EUS lnwr-birmingham-crewe lnwr-euston-tring overground-lioness
@@ -154,7 +154,6 @@ exclusive-on-several-lines HRW lnwr-euston-tring overground-lioness southern-wes
 exclusive-on-several-lines HTN chiltern-main-line wmr-snow-hill
 exclusive-on-several-lines HUD northern northern-huddersfield northern-penistone tpe-north tpe-north-hull tpe-north-scarborough tpe-north-teesside tpe-north-wakefield
 exclusive-on-several-lines HUL hull-trains lner-hull northern-hull-scarborough tpe-north-hull
-exclusive-on-several-lines HUY northern northern-liverpool-st-helens-wigan
 exclusive-on-several-lines HWV elizabeth-heathrow heathrow-express
 exclusive-on-several-lines HWY chiltern-main-line chiltern-oxford
 exclusive-on-several-lines HXX elizabeth-heathrow heathrow-express
@@ -178,11 +177,12 @@ exclusive-on-several-lines LBG southern-metro-crystal-palace southern-oxted-uckf
 exclusive-on-several-lines LCN emr-lincoln-peterborough lner-lincoln northern-sheffield-lincoln
 exclusive-on-several-lines LDS cross-country lner-leeds northern-calder-valley northern-harrogate-line northern-huddersfield northern-wharfedale tpe-north tpe-north-hull tpe-north-scarborough tpe-north-teesside
 exclusive-on-several-lines LED gwr-cotswold wmr-malvern-line
+exclusive-on-several-lines LEG northern-liverpool-newton-manchester tpe-north-hull
 exclusive-on-several-lines LEI emr-midland-main-line xc-stansted
 exclusive-on-several-lines LEU lner-ecml scotrail-edinburgh-aberdeen
 exclusive-on-several-lines LGE emr-crewe-derby emr-derwent-valley emr-midland-main-line xc-cardiff
 exclusive-on-several-lines LIN scotrail-central-belt scotrail-stirling-dunblane
-exclusive-on-several-lines LIV emr-regional merseyrail-wirral northern northern-liverpool-st-helens-wigan northern-liverpool-warrington-manchester tpe-anglo-scottish tpe-north tpe-north-hull tpe-south
+exclusive-on-several-lines LIV emr-regional merseyrail-wirral northern northern-liverpool-warrington-manchester tpe-anglo-scottish tpe-north tpe-north-hull tpe-south
 exclusive-on-several-lines LLR gwr-south-wales tfw-maesteg
 exclusive-on-several-lines LMR grand-central-bradford northern-calder-valley
 exclusive-on-several-lines LMS chiltern-main-line wmr-nuneaton-coventry wmr-snow-hill xc-south-coast
@@ -227,7 +227,7 @@ exclusive-on-several-lines NCE emr-barton-line emr-derwent-valley
 exclusive-on-several-lines NCL cross-country lner-ecml lumo northern-durham-coast northern-northumberland-line northern-tyne-valley tpe-borders tpe-north
 exclusive-on-several-lines NFL southeastern-north-kent thameslink-rainham
 exclusive-on-several-lines NLT chiltern-main-line chiltern-oxford
-exclusive-on-several-lines NLW northern tfw-chester-manchester tpe-north
+exclusive-on-several-lines NLW northern northern-liverpool-newton-manchester tfw-chester-manchester tpe-north
 exclusive-on-several-lines NOR northern-hallam-line tpe-north-wakefield
 exclusive-on-several-lines NOT emr-midland-main-line emr-poacher emr-regional emr-robin-hood northern-erewash-valley xc-cardiff
 exclusive-on-several-lines NRB southern-metro-sutton southern-west-london
@@ -261,7 +261,7 @@ exclusive-on-several-lines PMR overground-windrush southern-metro-crystal-palace
 exclusive-on-several-lines PMS southern-coastway-west swr-netley-line swr-portsmouth-direct
 exclusive-on-several-lines PMT scotrail-central-belt scotrail-stirling-dunblane
 exclusive-on-several-lines POK swr-south-west-main xc-south-coast
-exclusive-on-several-lines PRE northern-blackpool northern-blackpool-south northern-east-lancashire northern-ormskirk tpe-anglo-scottish
+exclusive-on-several-lines PRE northern-blackpool-south northern-east-lancashire northern-ormskirk tpe-anglo-scottish
 exclusive-on-several-lines PRR chiltern-aylesbury chiltern-main-line chiltern-oxford
 exclusive-on-several-lines PTH scotrail-glasgow-aberdeen scotrail-highland-main-line
 exclusive-on-several-lines PUR southern-brighton-main-line thameslink-southern
@@ -333,7 +333,7 @@ exclusive-on-several-lines SVG great-northern-suburban hull-trains lumo
 exclusive-on-several-lines SWM southeastern-north-kent thameslink-rainham
 exclusive-on-several-lines SWY swr-south-west-main xc-south-coast
 exclusive-on-several-lines SXY emr-lincoln-peterborough northern-sheffield-lincoln
-exclusive-on-several-lines SYB northern tpe-north-hull tpe-north-wakefield
+exclusive-on-several-lines SYB northern northern-stalybridge-bolton-wigan tpe-north-hull tpe-north-wakefield
 exclusive-on-several-lines TAC gwr-cherwell-valley xc-south-coast
 exclusive-on-several-lines TAP elizabeth-line gwr-thames-valley
 exclusive-on-several-lines THI grand-central tpe-north-teesside
@@ -458,7 +458,6 @@ junction-on-exclusive-segment lnwr-birmingham-crewe STA
 junction-on-exclusive-segment lumo EDB
 junction-on-exclusive-segment northern NLW
 junction-on-exclusive-segment northern SYB
-junction-on-exclusive-segment northern-blackpool PRE
 junction-on-exclusive-segment northern-blackpool-south KKM
 junction-on-exclusive-segment northern-blackpool-south PRE
 junction-on-exclusive-segment northern-buxton-line SPT

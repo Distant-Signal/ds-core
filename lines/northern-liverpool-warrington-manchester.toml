@@ -241,6 +241,14 @@ segment = "northern-clc-warrington"
 # Flixton.
 
 [[stations]]
+crs = "CSR"
+role = "minor"
+segment = "northern-clc-warrington"
+# Chassen Road. Added 2026-12-29: it was on no line. Trains call about every
+# two hours, Mondays to Saturdays. Sources: Network Rail's electronic National
+# Rail Timetable, December 2026 (Table 86), and its Wikipedia article.
+
+[[stations]]
 crs = "URM"
 role = "minor"
 segment = "northern-clc-warrington"
