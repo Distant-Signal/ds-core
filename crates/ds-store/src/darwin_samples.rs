@@ -271,7 +271,8 @@ pub struct SampleService {
     pub train_id: Option<String>,
     pub rsid: Option<String>,
     pub message_ts: DateTime<Utc>,
-    /// Darwin stopped tracking the service.
+    /// Darwin stopped tracking the service. A finished service can lack it
+    /// ([`crate::darwin`], "An open service may have finished").
     pub deactivated: bool,
 }
 

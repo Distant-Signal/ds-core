@@ -18,6 +18,24 @@
 //! deletes the service. No column says when a service was closed, so a
 //! schedule message older than any later message leaves it closed.
 //!
+//! **An open service may have finished.** `deactivated` can stay false for
+//! good on a train that has run. Every night Darwin sends the services it
+//! holds as active again, stamped with the time of the resend. A service
+//! that was due to close just before then can be among them: the resent
+//! schedule is newer than its deactivation, so the service is left open, and
+//! Darwin need not close it a second time. That is accepted, because a rule
+//! that kept such a service closed could also hide a train Darwin has
+//! reinstated. So `deactivated` means finished, or will not run, but its
+//! absence does not mean still running. A reader that needs "finished"
+//! should take any of these:
+//!
+//! - the service is `deactivated`;
+//! - its last call (the location with no `wtd` or `wtp`) has an `arrival_at`;
+//! - its last forecast is past and its newest actual time is hours old.
+//!
+//! Judge the last one by the times themselves: the resend also moves
+//! `schedule_ts`, `ts_ts`, `message_ts` and `updated_at`.
+//!
 //! **Future stamps.** A `ts` more than [`FUTURE_SKEW`] past the clock would
 //! win every comparison and pin its record. [`apply`] lowers such a row's
 //! `ts` to the ceiling, and every guard also lets an update through when the
@@ -455,7 +473,7 @@ async fn upsert_associations(conn: &mut PgConnection, batch: &Batch) -> Result<u
 /// deactivation of a closed service still moves its `message_ts`, which
 /// decides what may reopen it ([`upsert_services`]). A RID never seen has
 /// no row (Darwin gives no UID with a deactivation), so there is nothing to
-/// mark.
+/// mark. A service left open may still have finished (module docs).
 async fn deactivate(conn: &mut PgConnection, batch: &Batch) -> Result<u64> {
     if batch.deactivated.is_empty() {
         return Ok(0);
@@ -816,6 +834,66 @@ mod db_tests {
                     .await
                     .expect("service");
             assert_eq!(got, want, "{what}");
+        }
+        cleanup(&pool).await;
+    }
+
+    /// Darwin's nightly resend can list a train it has just closed. Its newer
+    /// schedule leaves the service open, whether or not the deactivation is in
+    /// the same batch, and the arrival at the last call still tells that the
+    /// train has finished. A reinstated train looks the same but for that.
+    #[tokio::test]
+    #[ignore = "requires a live database; run with DATABASE_URL=... cargo test -p ds-store \
+                darwin -- --ignored --test-threads=1"]
+    async fn a_resend_after_the_closure_leaves_a_finished_service_open() {
+        let pool = crate::test_support::connect().await;
+        let last_call = |at: i64, arrived: bool| StatusCall {
+            key: CallKey {
+                wta: "10:12".to_string(),
+                ..key(RID, "YORK", "")
+            },
+            ptd: None,
+            arrival: Some(Event {
+                et: Some("10:12".to_string()),
+                at: arrived.then(|| "10:12".to_string()),
+                delayed: false,
+            }),
+            ..status(at, None, None)
+        };
+        let sent = |at: i64, arrived: bool| Batch {
+            services: vec![service(RID, UID, at, true)],
+            status_calls: vec![last_call(at, arrived)],
+            ..Batch::default()
+        };
+        let closed = Batch {
+            deactivated: vec![Deactivated {
+                rid: RID.to_string(),
+                ts: ts(30),
+            }],
+            ..Batch::default()
+        };
+        for arrived in [true, false] {
+            let mut together = closed.clone();
+            together.merge(sent(42, arrived));
+            for resend in [vec![closed.clone(), sent(42, arrived)], vec![together]] {
+                let what = format!("arrived: {arrived}, batches: {}", resend.len());
+                cleanup(&pool).await;
+                apply_batch(&pool, &sent(0, arrived)).await;
+                for batch in &resend {
+                    apply_batch(&pool, batch).await;
+                }
+                let (deactivated, finished): (bool, bool) = sqlx::query_as(
+                    "SELECT s.deactivated, c.arrival_at IS NOT NULL \
+                     FROM darwin_services s JOIN darwin_calls c USING (rid) \
+                     WHERE s.rid = $1 AND c.wtd = '' AND c.wtp = ''",
+                )
+                .bind(RID)
+                .fetch_one(&pool)
+                .await
+                .expect("service");
+                assert!(!deactivated, "{what}");
+                assert_eq!(finished, arrived, "{what}");
+            }
         }
         cleanup(&pool).await;
     }
