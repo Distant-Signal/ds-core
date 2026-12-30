@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use common::LineDefinition;
+use common::time::{ClockTime, SignedDuration, compat};
 use schedule_query::LinePopulationEntry;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -91,8 +92,8 @@ pub fn crs_to_line_ids(lines: &[LineDefinition]) -> HashMap<String, Vec<String>>
 struct ScheduleCallingPointDto {
     tiploc: String,
     kind: schedule_query::CallingPointKind,
-    booked_arrival: Option<chrono::NaiveTime>,
-    booked_departure: Option<chrono::NaiveTime>,
+    booked_arrival: Option<ClockTime>,
+    booked_departure: Option<ClockTime>,
     is_half_minute_arrival: bool,
     is_half_minute_departure: bool,
     /// Carried through verbatim from `schedule_query::CallingPoint::day_offset`
@@ -111,13 +112,13 @@ struct ScheduleCallingPointDto {
     /// / `public_departure`. Like every field below, absent from a row
     /// stored before it existed, which the reader
     /// (`journey::RawTimetable`) defaults.
-    public_arrival: Option<chrono::NaiveTime>,
-    public_departure: Option<chrono::NaiveTime>,
+    public_arrival: Option<ClockTime>,
+    public_departure: Option<ClockTime>,
     /// The exact WTT times, `:30` seconds for a half-minute, and the pass
     /// time of a passing point.
-    working_arrival: Option<chrono::NaiveTime>,
-    working_departure: Option<chrono::NaiveTime>,
-    working_pass: Option<chrono::NaiveTime>,
+    working_arrival: Option<ClockTime>,
+    working_departure: Option<ClockTime>,
+    working_pass: Option<ClockTime>,
     /// `CallingPoint::can_board`/`can_alight`/`is_request_stop`.
     can_board: bool,
     can_alight: bool,
@@ -758,7 +759,7 @@ async fn find_schedule_match(
             let departure = cp.booked_departure?;
             london_to_utc(
                 (matched_service_date + Duration::days(i64::from(cp.day_offset)))
-                    .and_time(departure),
+                    .and_time(departure.into()),
             )
         });
 
@@ -791,7 +792,7 @@ fn closest_population_entry(
     pin_scheduled_departure: DateTime<Utc>,
     pin_destination_crs: Option<&str>,
     line_id: &str,
-) -> Option<(LinePopulationEntry, Duration)> {
+) -> Option<(LinePopulationEntry, SignedDuration)> {
     // day_offset (see `schedule_query::CallingPoint::day_offset`) shifts
     // the base date forward for a calling point that falls on a calendar
     // day AFTER the schedule's own `service_date` -- required for a real
@@ -800,15 +801,18 @@ fn closest_population_entry(
     // every calling point after a midnight crossing matched against the
     // WRONG day, permanently stuck "Waiting to hear from Network Rail"
     // for any pin on one of them.
-    let to_utc = |t: chrono::NaiveTime, day_offset: u8| {
-        london_to_utc((base_date + Duration::days(i64::from(day_offset))).and_time(t))
+    let to_utc = |t: ClockTime, day_offset: u8| {
+        let date = base_date + Duration::days(i64::from(day_offset));
+        london_to_utc(date.and_time(t.into())).and_then(compat::try_instant)
     };
+    let pin_scheduled_departure = compat::try_instant(pin_scheduled_departure)?;
+    let tolerance = compat::from_chrono_duration(common::MATCH_TOLERANCE);
 
     let (matched, best_delta) = schedule_query::match_pin_with_delta(
         entries,
         tiplocs,
         pin_scheduled_departure,
-        common::MATCH_TOLERANCE,
+        tolerance,
         to_utc,
     )?;
 
@@ -834,7 +838,7 @@ fn closest_population_entry(
         &destination_entries,
         tiplocs,
         pin_scheduled_departure,
-        common::MATCH_TOLERANCE,
+        tolerance,
         to_utc,
     ) {
         Some((destination_matched, destination_delta))
@@ -1171,7 +1175,7 @@ mod tests {
         let matched = |date: &str, uids: &str, pin: &str| {
             let date: NaiveDate = date.parse().unwrap();
             let mut entries: Vec<LinePopulationEntry> =
-                schedule_query::schedules_touching(&index, &["NITE"], date)
+                schedule_query::schedules_touching(&index, &["NITE"], date.into())
                     .into_iter()
                     .filter(|schedule| schedule.uid.starts_with(uids))
                     .map(|schedule| LinePopulationEntry {
@@ -1183,7 +1187,7 @@ mod tests {
             entries.sort_by(|a, b| a.uid.cmp(&b.uid));
             let pin: DateTime<Utc> = pin.parse().unwrap();
             closest_population_entry(&entries, date, &["NITE"], &[], pin, None, "line")
-                .map(|(entry, delta)| (entry.uid, delta.num_seconds()))
+                .map(|(entry, delta)| (entry.uid, delta.as_secs()))
         };
         for (date, uids, pin, expected) in [
             // 25 October 2026: 01:30 comes twice, and is the first one.
@@ -1272,7 +1276,7 @@ mod tests {
         let index = schedule_query::ScheduleIndex::from_text(text);
         let date = NaiveDate::from_ymd_opt(2026, 5, 17).unwrap();
         let resolved = index
-            .schedule_for_uid("C00573", date)
+            .schedule_for_uid("C00573", date.into())
             .expect("fixture schedule resolves");
 
         let json: Vec<serde_json::Value> = resolved

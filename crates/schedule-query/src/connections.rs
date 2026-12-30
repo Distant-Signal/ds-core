@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use crate::code::{StopCode, TripCode};
 use crate::operator::OperatorId;
-use chrono::NaiveTime;
+use ds_time::ClockTime;
 
 /// One calling point, reduced to exactly what `build_connections` needs --
 /// deliberately NOT [`crate::records::CallingPoint`] itself, so this module
@@ -27,8 +27,8 @@ use chrono::NaiveTime;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallingPointForConnections {
     pub tiploc: String,
-    pub booked_arrival: Option<NaiveTime>,
-    pub booked_departure: Option<NaiveTime>,
+    pub booked_arrival: Option<ClockTime>,
+    pub booked_departure: Option<ClockTime>,
     /// Calendar days past this schedule's own service date -- see
     /// [`crate::records::CallingPoint::day_offset`]'s own doc comment for
     /// the real overnight case this exists to handle. `build_connections`
@@ -49,8 +49,8 @@ pub struct CallingPointForConnections {
     /// what [`build_connections`] plans on. `None` where the call has no
     /// public time in that direction (or the row predates the column), and
     /// the working time is used instead.
-    pub public_arrival: Option<NaiveTime>,
-    pub public_departure: Option<NaiveTime>,
+    pub public_arrival: Option<ClockTime>,
+    pub public_departure: Option<ClockTime>,
 }
 
 impl From<&crate::records::CallingPoint> for CallingPointForConnections {
@@ -119,8 +119,7 @@ pub struct Connection {
     pub operator: OperatorId,
 }
 
-fn minutes_from_midnight(time: NaiveTime, day_offset: u8) -> u32 {
-    use chrono::Timelike;
+fn minutes_from_midnight(time: ClockTime, day_offset: u8) -> u32 {
     time.num_seconds_from_midnight() / 60 + u32::from(day_offset) * 1440
 }
 
@@ -134,8 +133,7 @@ fn minutes_from_midnight(time: NaiveTime, day_offset: u8) -> u32 {
     clippy::cast_sign_loss,
     reason = "clamped to >= 0; within a minute or two of a u32 minute value"
 )]
-fn public_minute(working_min: u32, working: NaiveTime, public: Option<NaiveTime>) -> u32 {
-    use chrono::Timelike;
+fn public_minute(working_min: u32, working: ClockTime, public: Option<ClockTime>) -> u32 {
     let Some(public) = public else {
         return working_min;
     };

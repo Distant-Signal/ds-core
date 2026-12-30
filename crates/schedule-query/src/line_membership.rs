@@ -38,7 +38,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::NaiveTime;
+use ds_time::ClockTime;
 use serde::{Deserialize, Serialize};
 
 use crate::records::{CallingPoint, is_bus_or_ship};
@@ -105,7 +105,7 @@ pub enum RunDirection {
 /// after the schedule's service date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineDue {
-    pub time: NaiveTime,
+    pub time: ClockTime,
     #[serde(default)]
     pub day_offset: u8,
 }
@@ -724,7 +724,7 @@ mod tests {
                 let (tiploc, calls) = token
                     .strip_suffix('*')
                     .map_or((*token, false), |t| (t, true));
-                let time = calls.then(|| NaiveTime::from_hms_opt(10, 0, 0).unwrap());
+                let time = calls.then(|| ClockTime::from_hms_opt(10, 0, 0).unwrap());
                 CallingPoint {
                     tiploc: Tiploc::new(tiploc),
                     kind: if i == 0 {
@@ -921,7 +921,7 @@ mod tests {
         assert_eq!(
             due,
             Some(LineDue {
-                time: NaiveTime::from_hms_opt(10, 0, 0).unwrap(),
+                time: ClockTime::from_hms_opt(10, 0, 0).unwrap(),
                 day_offset: 0
             })
         );

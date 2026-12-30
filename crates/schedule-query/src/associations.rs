@@ -36,7 +36,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{Datelike, Duration, NaiveDate};
+use ds_time::{Day, duration, weekday};
 
 /// The association's category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -74,8 +74,8 @@ impl AssociationCategory {
 pub struct AssociationRecord {
     pub main_uid: String,
     pub assoc_uid: String,
-    pub start: NaiveDate,
-    pub end: NaiveDate,
+    pub start: Day,
+    pub end: Day,
     /// Monday first.
     pub days: [bool; 7],
     /// `None` on a cancellation (`C`) record, which leaves it blank.
@@ -95,25 +95,25 @@ pub struct ActiveAssociation {
     pub assoc_uid: String,
     /// The associated train's service date: the main train's, or the day
     /// after or before it per the record's date indicator.
-    pub assoc_service_date: NaiveDate,
+    pub assoc_service_date: Day,
     pub category: AssociationCategory,
     pub tiploc: String,
 }
 
-fn yymmdd(field: &str) -> Option<NaiveDate> {
+fn yymmdd(field: &str) -> Option<Day> {
     if field.len() != 6 || !field.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     // `999999` is "no end date".
     if field == "999999" {
-        return NaiveDate::from_ymd_opt(2099, 12, 31);
+        return Day::from_ymd_opt(2099, 12, 31);
     }
     let yy: i32 = field[0..2].parse().ok()?;
     let mm: u32 = field[2..4].parse().ok()?;
     let dd: u32 = field[4..6].parse().ok()?;
     // CIF's convention: 60-99 are the 1900s, the rest the 2000s.
     let year = if yy >= 60 { 1900 + yy } else { 2000 + yy };
-    NaiveDate::from_ymd_opt(year, mm, dd)
+    Day::from_ymd_opt(year, mm, dd)
 }
 
 /// Decodes one `AA` line, or `None` (not an `AA` line, a delete, or a
@@ -233,8 +233,8 @@ impl AssociationIndex {
 
     /// The associations in force on `date` (the main train's service date),
     /// sorted by main UID, associated UID and location.
-    pub fn on_date(&self, date: NaiveDate) -> Vec<ActiveAssociation> {
-        let weekday = date.weekday().num_days_from_monday() as usize;
+    pub fn on_date(&self, date: Day) -> Vec<ActiveAssociation> {
+        let weekday = weekday::num_days_from_monday(date.weekday()) as usize;
         let mut active: Vec<ActiveAssociation> = self
             .by_key
             .values()
@@ -249,7 +249,7 @@ impl AssociationIndex {
                 Some(ActiveAssociation {
                     main_uid: winner.main_uid.clone(),
                     assoc_uid: winner.assoc_uid.clone(),
-                    assoc_service_date: date + Duration::days(winner.assoc_day_offset),
+                    assoc_service_date: date + duration::days(winner.assoc_day_offset),
                     category: winner.category?,
                     tiploc: winner.tiploc.clone(),
                 })
@@ -290,8 +290,8 @@ mod tests {
         line
     }
 
-    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).expect("date")
+    fn day(y: i32, m: u32, d: u32) -> Day {
+        Day::from_ymd_opt(y, m, d).expect("date")
     }
 
     fn index(lines: &[String]) -> AssociationIndex {

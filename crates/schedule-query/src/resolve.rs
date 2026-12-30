@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
+use ds_time::{ClockTime, Day, Instant, SignedDuration, weekday};
 
 use crate::records::{CallingPoint, LinePopulationEntry, RawSchedule, StpIndicator};
 use crate::tiploc::normalize_tiploc;
@@ -89,7 +89,7 @@ impl ResolvedSchedule {
 /// `day_offset` (R-043), which keeps the published row shape unchanged.
 fn assign_day_offsets(calling_points: &mut [CallingPoint]) {
     let mut offset: u8 = 0;
-    let mut last_time: Option<NaiveTime> = None;
+    let mut last_time: Option<ClockTime> = None;
 
     for cp in calling_points.iter_mut() {
         // A passing point's only time is its pass time (truncated to the
@@ -138,12 +138,8 @@ fn assign_day_offsets(calling_points: &mut [CallingPoint]) {
 /// (the parser always writes `0` -- see that field's own doc comment) --
 /// this is the one place that computation happens, exactly once per
 /// resolved `(uid, date)`.
-pub fn resolve_for_date(
-    raw: &[RawSchedule],
-    uid: &str,
-    date: NaiveDate,
-) -> Option<ResolvedSchedule> {
-    let weekday_index = date.weekday().num_days_from_monday() as usize;
+pub fn resolve_for_date(raw: &[RawSchedule], uid: &str, date: Day) -> Option<ResolvedSchedule> {
+    let weekday_index = weekday::num_days_from_monday(date.weekday()) as usize;
 
     let winner = raw
         .iter()
@@ -184,7 +180,7 @@ pub fn resolve_for_date(
 pub fn schedules_touching(
     index: &ScheduleIndex,
     tiplocs: &[&str],
-    date: NaiveDate,
+    date: Day,
 ) -> Vec<ResolvedSchedule> {
     let normalized_targets: Vec<&str> = tiplocs.iter().map(|t| normalize_tiploc(t)).collect();
 
@@ -237,9 +233,9 @@ pub fn schedules_touching(
 pub fn match_pin<'a>(
     population: &'a [LinePopulationEntry],
     crs_tiplocs: &[&str],
-    scheduled: DateTime<Utc>,
-    tolerance: Duration,
-    to_utc: impl Fn(NaiveTime, u8) -> Option<DateTime<Utc>>,
+    scheduled: Instant,
+    tolerance: SignedDuration,
+    to_utc: impl Fn(ClockTime, u8) -> Option<Instant>,
 ) -> Option<&'a LinePopulationEntry> {
     match_pin_with_delta(population, crs_tiplocs, scheduled, tolerance, to_utc)
         .map(|(entry, _)| entry)
@@ -262,13 +258,13 @@ pub fn match_pin<'a>(
 pub fn match_pin_with_delta<'a>(
     population: &'a [LinePopulationEntry],
     crs_tiplocs: &[&str],
-    scheduled: DateTime<Utc>,
-    tolerance: Duration,
-    to_utc: impl Fn(NaiveTime, u8) -> Option<DateTime<Utc>>,
-) -> Option<(&'a LinePopulationEntry, Duration)> {
+    scheduled: Instant,
+    tolerance: SignedDuration,
+    to_utc: impl Fn(ClockTime, u8) -> Option<Instant>,
+) -> Option<(&'a LinePopulationEntry, SignedDuration)> {
     let normalized_targets: Vec<&str> = crs_tiplocs.iter().map(|t| normalize_tiploc(t)).collect();
 
-    let mut best: Option<(&'a LinePopulationEntry, Duration)> = None;
+    let mut best: Option<(&'a LinePopulationEntry, SignedDuration)> = None;
     for entry in population {
         for cp in &entry.calling_points {
             if !normalized_targets.contains(&normalize_tiploc(&cp.tiploc)) {
@@ -342,7 +338,7 @@ pub fn match_pin_with_delta<'a>(
 /// Comparing `(day_offset, time)` against `(0, now)` as a tuple is the whole
 /// fix: a calling point on a later calendar day is never in the past, and one
 /// on the service date itself compares by clock time as before.
-fn is_before(day_offset: u8, time: NaiveTime, now: NaiveTime) -> bool {
+fn is_before(day_offset: u8, time: ClockTime, now: ClockTime) -> bool {
     (day_offset, time) < (0, now)
 }
 
@@ -352,8 +348,8 @@ fn is_before(day_offset: u8, time: NaiveTime, now: NaiveTime) -> bool {
 )]
 pub fn departures_by_crs(
     index: &ScheduleIndex,
-    date: NaiveDate,
-    now: NaiveTime,
+    date: Day,
+    now: ClockTime,
     tiploc_to_crs: &HashMap<String, String>,
 ) -> HashMap<String, Vec<crate::records::ScheduleDeparture>> {
     let mut by_crs: HashMap<String, Vec<crate::records::ScheduleDeparture>> = HashMap::new();
@@ -409,7 +405,7 @@ pub fn departures_by_crs(
 fn collect_crs_departures(
     resolved: &ResolvedSchedule,
     min_day_offset: u8,
-    now: NaiveTime,
+    now: ClockTime,
     tiploc_to_crs: &HashMap<String, String>,
     by_crs: &mut HashMap<String, Vec<crate::records::ScheduleDeparture>>,
 ) {
@@ -531,8 +527,8 @@ fn collect_crs_departures(
 )]
 pub fn departures_by_destination_crs(
     index: &ScheduleIndex,
-    date: NaiveDate,
-    now: NaiveTime,
+    date: Day,
+    now: ClockTime,
     tiploc_to_crs: &HashMap<String, String>,
 ) -> HashMap<String, Vec<crate::records::DestinationDeparture>> {
     let mut by_destination: HashMap<String, Vec<crate::records::DestinationDeparture>> =
@@ -810,7 +806,7 @@ fn unresolved_destination_key(terminus_tiploc: &str) -> String {
 )]
 pub fn unresolved_booked_tiplocs(
     index: &ScheduleIndex,
-    date: NaiveDate,
+    date: Day,
     tiploc_to_crs: &HashMap<String, String>,
 ) -> Vec<String> {
     let mut unresolved: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
@@ -871,7 +867,7 @@ impl ScheduleIndex {
     /// `crates/trust-consumer/src/matching.rs`'s own module doc names as
     /// missing. A thin, `ScheduleIndex`-scoped convenience over
     /// [`resolve_for_date`].
-    pub fn schedule_for_uid(&self, uid: &str, date: NaiveDate) -> Option<ResolvedSchedule> {
+    pub fn schedule_for_uid(&self, uid: &str, date: Day) -> Option<ResolvedSchedule> {
         let raw = self.by_uid.get(uid).map_or(&[][..], Vec::as_slice);
         resolve_for_date(raw, uid, date)
     }
@@ -944,6 +940,8 @@ impl ScheduleIndexBuilder {
 
 #[cfg(test)]
 mod tests {
+    use ds_time::duration;
+
     use super::*;
     use crate::SmallStr;
     use crate::records::{BasicSchedule, CallingPointKind};
@@ -952,8 +950,8 @@ mod tests {
         BasicSchedule {
             uid: uid.to_string(),
             stp_indicator: stp,
-            date_from: NaiveDate::parse_from_str(from, "%Y-%m-%d").unwrap(),
-            date_to: NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap(),
+            date_from: Day::parse_from_str(from, "%Y-%m-%d").unwrap(),
+            date_to: Day::parse_from_str(to, "%Y-%m-%d").unwrap(),
             days_of_week: days,
             operator_atoc: None,
             headcode: None,
@@ -989,7 +987,7 @@ mod tests {
             tiploc: tiploc.into(),
             kind,
             booked_arrival: None,
-            booked_departure: Some(NaiveTime::parse_from_str(departure, "%H:%M").unwrap()),
+            booked_departure: Some(ClockTime::parse_from_str(departure, "%H:%M").unwrap()),
             is_half_minute_arrival: false,
             is_half_minute_departure: false,
             day_offset: 0,
@@ -1009,7 +1007,7 @@ mod tests {
         CallingPoint {
             tiploc: tiploc.into(),
             kind,
-            booked_arrival: Some(NaiveTime::parse_from_str(arrival, "%H:%M").unwrap()),
+            booked_arrival: Some(ClockTime::parse_from_str(arrival, "%H:%M").unwrap()),
             booked_departure: None,
             is_half_minute_arrival: false,
             is_half_minute_departure: false,
@@ -1031,8 +1029,8 @@ mod tests {
         CallingPoint {
             tiploc: tiploc.into(),
             kind,
-            booked_arrival: Some(NaiveTime::parse_from_str(arrival, "%H:%M").unwrap()),
-            booked_departure: Some(NaiveTime::parse_from_str(departure, "%H:%M").unwrap()),
+            booked_arrival: Some(ClockTime::parse_from_str(arrival, "%H:%M").unwrap()),
+            booked_departure: Some(ClockTime::parse_from_str(departure, "%H:%M").unwrap()),
             is_half_minute_arrival: false,
             is_half_minute_departure: false,
             day_offset: 0,
@@ -1140,13 +1138,9 @@ mod tests {
             },
         ];
         let on = |d: u32| {
-            resolve_for_date(
-                &raw,
-                "P69680",
-                NaiveDate::from_ymd_opt(2026, 10, d).unwrap(),
-            )
-            .unwrap()
-            .service_mode()
+            resolve_for_date(&raw, "P69680", Day::from_ymd_opt(2026, 10, d).unwrap())
+                .unwrap()
+                .service_mode()
         };
         assert_eq!(on(5), crate::records::ServiceMode::ReplacementBus);
         assert_eq!(on(6), crate::records::ServiceMode::ReplacementBus);
@@ -1158,7 +1152,7 @@ mod tests {
         // 2026-09-01 is the Tuesday immediately after the real 2026-08-31
         // Bank Holiday Monday cited above -- an ordinary weekday the
         // STP=C override does not cover.
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
         let resolved = resolve_for_date(&c11052_raw(), "C11052", date).unwrap();
         assert_eq!(resolved.stp_indicator, StpIndicator::Permanent);
         assert!(!resolved.cancelled);
@@ -1167,7 +1161,7 @@ mod tests {
 
     #[test]
     fn resolve_for_date_picks_the_real_cancellation_override_on_260831() {
-        let date = NaiveDate::from_ymd_opt(2026, 8, 31).unwrap();
+        let date = Day::from_ymd_opt(2026, 8, 31).unwrap();
         let resolved = resolve_for_date(&c11052_raw(), "C11052", date).unwrap();
         assert_eq!(resolved.stp_indicator, StpIndicator::Cancellation);
         assert!(resolved.cancelled);
@@ -1177,21 +1171,21 @@ mod tests {
     #[test]
     fn schedule_for_uid_on_a_uid_not_in_the_index_returns_none_not_a_panic() {
         let index = ScheduleIndex::build(c11052_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
         assert_eq!(index.schedule_for_uid("Z99999", date), None);
     }
 
     #[test]
     fn schedule_for_uid_on_a_date_outside_every_records_range_returns_none() {
         let index = ScheduleIndex::build(c11052_raw());
-        let date = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let date = Day::from_ymd_opt(2027, 1, 1).unwrap();
         assert_eq!(index.schedule_for_uid("C11052", date), None);
     }
 
     #[test]
     fn schedule_for_uid_matches_resolve_for_date_via_the_index() {
         let index = ScheduleIndex::build(c11052_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
         let via_index = index.schedule_for_uid("C11052", date).unwrap();
         let via_free_fn = resolve_for_date(&c11052_raw(), "C11052", date).unwrap();
         assert_eq!(via_index, via_free_fn);
@@ -1213,8 +1207,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE")]);
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1229,7 +1223,7 @@ mod tests {
         assert_eq!(euston[0].uid, "C11052");
         assert_eq!(
             euston[0].scheduled,
-            NaiveTime::from_hms_opt(8, 22, 0).unwrap()
+            ClockTime::from_hms_opt(8, 22, 0).unwrap()
         );
         assert_eq!(euston[0].destination_crs, Some("CRE".to_string()));
         assert!(!by_crs.contains_key("CRE"));
@@ -1252,8 +1246,8 @@ mod tests {
             )],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(9, 0, 0).unwrap(); // after 08:22
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(9, 0, 0).unwrap(); // after 08:22
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS")]);
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1293,8 +1287,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::MIN;
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::MIN;
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CARLILE", "CAR"), ("CREWE", "CRE")]);
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1340,11 +1334,11 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CARLILE", "CAR"), ("CREWE", "CRE")]);
 
         let by_destination =
-            departures_by_destination_crs(&index, date, NaiveTime::MIN, &tiploc_to_crs);
+            departures_by_destination_crs(&index, date, ClockTime::MIN, &tiploc_to_crs);
 
         // Published (so a journey leg can END at Carlisle), but flagged:
         // only the genuinely boardable calling point may be offered as an
@@ -1392,7 +1386,7 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
         let tiploc_to_crs = tiploc_map(&[
             ("EUSTON", "EUS"),
             ("WATFDJ", "WFJ"),
@@ -1400,7 +1394,7 @@ mod tests {
             ("MKNSCEN", "MKC"),
         ]);
         let by_destination =
-            departures_by_destination_crs(&index, date, NaiveTime::MIN, &tiploc_to_crs);
+            departures_by_destination_crs(&index, date, ClockTime::MIN, &tiploc_to_crs);
         let rows: Vec<(&str, bool, bool)> = by_destination["MKC"]
             .iter()
             .map(|d| (d.origin_crs.as_str(), d.can_board, d.can_alight))
@@ -1430,10 +1424,10 @@ mod tests {
             )],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS")]);
 
-        let by_crs = departures_by_crs(&index, date, NaiveTime::MIN, &tiploc_to_crs);
+        let by_crs = departures_by_crs(&index, date, ClockTime::MIN, &tiploc_to_crs);
         assert!(by_crs.contains_key("EUS"));
     }
 
@@ -1448,8 +1442,8 @@ mod tests {
     #[test]
     fn departures_by_crs_keeps_a_genuine_post_midnight_departure_that_is_still_in_the_future() {
         let index = ScheduleIndex::build(f49687_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
-        let now = NaiveTime::from_hms_opt(23, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
+        let now = ClockTime::from_hms_opt(23, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[
             ("LIVST", "LST"),
             ("STFD", "SRA"),
@@ -1461,7 +1455,7 @@ mod tests {
 
         assert_eq!(
             by_crs["LST"][0].scheduled,
-            NaiveTime::from_hms_opt(23, 48, 0).unwrap(),
+            ClockTime::from_hms_opt(23, 48, 0).unwrap(),
             "the same-day 23:48 departure is 48 minutes away and must be kept"
         );
         let barking = by_crs.get("BKG").unwrap_or_else(|| {
@@ -1472,7 +1466,7 @@ mod tests {
         });
         assert_eq!(
             barking[0].scheduled,
-            NaiveTime::from_hms_opt(0, 7, 0).unwrap()
+            ClockTime::from_hms_opt(0, 7, 0).unwrap()
         );
         assert_eq!(barking[0].day_offset, 1);
     }
@@ -1488,8 +1482,8 @@ mod tests {
     #[test]
     fn departures_by_crs_includes_yesterdays_still_future_post_midnight_calling_point() {
         let index = ScheduleIndex::build(f49687_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
-        let now = NaiveTime::from_hms_opt(0, 5, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
+        let now = ClockTime::from_hms_opt(0, 5, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[
             ("LIVST", "LST"),
             ("STFD", "SRA"),
@@ -1517,7 +1511,7 @@ mod tests {
             });
         assert_eq!(
             carried_over.scheduled,
-            NaiveTime::from_hms_opt(0, 7, 0).unwrap()
+            ClockTime::from_hms_opt(0, 7, 0).unwrap()
         );
         // 2026-09-05's OWN F49687 instance also legitimately contributes a
         // day_offset: 1 Barking entry (tonight's 23:48 departure's own
@@ -1561,8 +1555,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
-        let now = NaiveTime::from_hms_opt(0, 30, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
+        let now = ClockTime::from_hms_opt(0, 30, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("LIVST", "LST"), ("STFD", "SRA"), ("SHENFLD", "SNF")]);
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1573,7 +1567,7 @@ mod tests {
         );
         assert_eq!(
             by_crs["SRA"][0].scheduled,
-            NaiveTime::from_hms_opt(0, 40, 0).unwrap(),
+            ClockTime::from_hms_opt(0, 40, 0).unwrap(),
             "a same-day 00:40 departure is still to come at 00:30"
         );
     }
@@ -1591,8 +1585,8 @@ mod tests {
         // all, so Barking's entry silently claimed "same day as
         // Liverpool Street" on the wire.
         let index = ScheduleIndex::build(f49687_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
-        let now = NaiveTime::from_hms_opt(0, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
+        let now = ClockTime::from_hms_opt(0, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[
             ("LIVST", "LST"),
             ("STFD", "SRA"),
@@ -1618,8 +1612,8 @@ mod tests {
         // fixture (a base P pattern plus a real STP=C override on 2026-08-31).
         let raw = c11052_with_departures();
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 8, 31).unwrap(); // the cancelled date
-        let now = NaiveTime::from_hms_opt(0, 0, 0).unwrap(); // well before any booked time
+        let date = Day::from_ymd_opt(2026, 8, 31).unwrap(); // the cancelled date
+        let now = ClockTime::from_hms_opt(0, 0, 0).unwrap(); // well before any booked time
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS")]);
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1646,8 +1640,8 @@ mod tests {
             )],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = HashMap::new(); // EUSTON not resolved at all
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1673,8 +1667,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS")]); // CREWE deliberately absent
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1698,8 +1692,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
 
         let by_crs = departures_by_crs(&index, date, now, &tiploc_to_crs);
@@ -1710,11 +1704,11 @@ mod tests {
         );
         assert_eq!(
             by_crs["EUS"][0].scheduled,
-            NaiveTime::from_hms_opt(8, 22, 0).unwrap()
+            ClockTime::from_hms_opt(8, 22, 0).unwrap()
         );
         assert_eq!(
             by_crs["CRE"][0].scheduled,
-            NaiveTime::from_hms_opt(10, 5, 0).unwrap()
+            ClockTime::from_hms_opt(10, 5, 0).unwrap()
         );
         assert_eq!(by_crs["CRE"][0].destination_crs, Some("MAN".to_string()));
     }
@@ -1735,8 +1729,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -1756,7 +1750,7 @@ mod tests {
         assert_eq!(crewe[0].origin_crs, "EUS");
         assert_eq!(
             crewe[0].scheduled,
-            NaiveTime::from_hms_opt(8, 22, 0).unwrap()
+            ClockTime::from_hms_opt(8, 22, 0).unwrap()
         );
     }
 
@@ -1805,10 +1799,10 @@ mod tests {
                 calling_points: body,
             },
         ]);
-        let now = NaiveTime::from_hms_opt(0, 0, 0).unwrap();
+        let now = ClockTime::from_hms_opt(0, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
 
-        let overlay_day = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let overlay_day = Day::from_ymd_opt(2026, 9, 1).unwrap();
         assert_eq!(
             index
                 .schedule_for_uid("C11052", overlay_day)
@@ -1821,7 +1815,7 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|d| d.rsid.as_deref() == Some("VT123401")));
 
-        let base_day = NaiveDate::from_ymd_opt(2026, 9, 2).unwrap();
+        let base_day = Day::from_ymd_opt(2026, 9, 2).unwrap();
         let rows = &departures_by_destination_crs(&index, base_day, now, &tiploc_to_crs)["MAN"];
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|d| d.rsid.as_deref() == Some("VT123400")));
@@ -1851,8 +1845,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -1887,8 +1881,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -1934,8 +1928,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -1951,7 +1945,7 @@ mod tests {
         );
         assert_eq!(
             eus_entry.destination_arrival,
-            Some(NaiveTime::from_hms_opt(11, 30, 0).unwrap()),
+            Some(ClockTime::from_hms_opt(11, 30, 0).unwrap()),
             "destination_arrival is still the SCHEDULE's true-destination arrival, unaffected"
         );
 
@@ -1961,7 +1955,7 @@ mod tests {
             .expect("CRE entry present");
         assert_eq!(
             cre_entry.calling_point_arrival,
-            Some(NaiveTime::from_hms_opt(9, 58, 0).unwrap()),
+            Some(ClockTime::from_hms_opt(9, 58, 0).unwrap()),
             "an intermediate calling point's own booked_arrival, NOT its departure (10:05) and \
              NOT the schedule's destination_arrival (11:30)"
         );
@@ -1989,8 +1983,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         // EUSTON (the schedule's true origin) deliberately absent; CREWE
         // and MNCRPIC both resolve.
         let tiploc_to_crs = tiploc_map(&[("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
@@ -2031,8 +2025,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(10, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(10, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -2048,8 +2042,8 @@ mod tests {
         // STP=C override on 2026-08-31), reusing this module's own
         // c11052_with_departures fixture and its Bank Holiday cross-check.
         let index = ScheduleIndex::build(c11052_with_departures());
-        let date = NaiveDate::from_ymd_opt(2026, 8, 31).unwrap(); // the cancelled date
-        let now = NaiveTime::from_hms_opt(0, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 8, 31).unwrap(); // the cancelled date
+        let now = ClockTime::from_hms_opt(0, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -2087,8 +2081,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS")]); // CREWE deliberately absent
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -2134,8 +2128,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         // ASHFKI deliberately absent -- exactly like a real tiploc_to_crs
         // map built from stanox-crs.md's own documented exclusion.
         let tiploc_to_crs = tiploc_map(&[("TONBRDG", "TON")]);
@@ -2171,8 +2165,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         // CREWE deliberately absent; EUSTON and MNCRPIC both resolve.
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("MNCRPIC", "MAN")]);
 
@@ -2203,8 +2197,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -2237,8 +2231,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE"), ("MNCRPIC", "MAN")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -2248,7 +2242,7 @@ mod tests {
         for entry in manchester {
             assert_eq!(
                 entry.destination_arrival,
-                Some(NaiveTime::from_hms_opt(11, 30, 0).unwrap()),
+                Some(ClockTime::from_hms_opt(11, 30, 0).unwrap()),
                 "every entry for this schedule must carry the SAME terminating arrival time"
             );
         }
@@ -2269,8 +2263,8 @@ mod tests {
         // field at all, so a real overnight schedule's `destination_arrival`
         // silently had no day of its own on the wire.
         let index = ScheduleIndex::build(f49687_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
-        let now = NaiveTime::from_hms_opt(0, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
+        let now = ClockTime::from_hms_opt(0, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[
             ("LIVST", "LST"),
             ("STFD", "SRA"),
@@ -2332,8 +2326,8 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-        let now = NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
+        let now = ClockTime::from_hms_opt(8, 0, 0).unwrap();
         let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS"), ("CREWE", "CRE")]);
 
         let by_destination = departures_by_destination_crs(&index, date, now, &tiploc_to_crs);
@@ -2388,19 +2382,20 @@ mod tests {
 
     // Identity closure: every test below constructs `booked_departure` values
     // already meant to be read as UTC instants directly, so `to_utc` just
-    // pairs a bare NaiveTime (shifted by `day_offset` days past the fixed
+    // pairs a bare ClockTime (shifted by `day_offset` days past the fixed
     // date) -- exercising `match_pin`'s arithmetic without pulling in a real
     // Europe/London conversion (that's `eta_blend::london_to_utc`'s own,
     // separately-tested job). Takes `day_offset` as its second parameter,
     // exactly like the real `to_utc` closures `schedule_matching::find_schedule_match`
     // and `eta_blend`/`journey` build around `london_to_utc`.
-    fn utc_on(date: &str) -> impl Fn(NaiveTime, u8) -> Option<DateTime<Utc>> {
-        let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
+    fn utc_on(date: &str) -> impl Fn(ClockTime, u8) -> Option<Instant> {
+        let date = Day::parse_from_str(date, "%Y-%m-%d").unwrap();
         move |t, day_offset| {
-            Some(DateTime::<Utc>::from_naive_utc_and_offset(
-                (date + Duration::days(i64::from(day_offset))).and_time(t),
-                Utc,
-            ))
+            Some(
+                (date + duration::days(i64::from(day_offset)))
+                    .and_time(t)
+                    .and_utc(),
+            )
         }
     }
 
@@ -2414,12 +2409,12 @@ mod tests {
                 "19:15",
             )],
         )];
-        let scheduled: DateTime<Utc> = "2026-09-05T19:15:00Z".parse().unwrap();
+        let scheduled: Instant = "2026-09-05T19:15:00Z".parse().unwrap();
         let matched = match_pin(
             &population,
             &["EUSTON"],
             scheduled,
-            Duration::minutes(20),
+            SignedDuration::from_mins(20),
             utc_on("2026-09-05"),
         );
         assert_eq!(matched.map(|e| e.uid.as_str()), Some("C11052"));
@@ -2435,13 +2430,13 @@ mod tests {
                 "19:15",
             )],
         )];
-        let scheduled: DateTime<Utc> = "2026-09-05T20:00:00Z".parse().unwrap(); // 45m away
+        let scheduled: Instant = "2026-09-05T20:00:00Z".parse().unwrap(); // 45m away
         assert_eq!(
             match_pin(
                 &population,
                 &["EUSTON"],
                 scheduled,
-                Duration::minutes(20),
+                SignedDuration::from_mins(20),
                 utc_on("2026-09-05")
             ),
             None
@@ -2458,13 +2453,13 @@ mod tests {
                 "19:15",
             )],
         )];
-        let scheduled: DateTime<Utc> = "2026-09-05T19:15:00Z".parse().unwrap();
+        let scheduled: Instant = "2026-09-05T19:15:00Z".parse().unwrap();
         assert_eq!(
             match_pin(
                 &population,
                 &["EUSTON"],
                 scheduled,
-                Duration::minutes(20),
+                SignedDuration::from_mins(20),
                 utc_on("2026-09-05")
             ),
             None
@@ -2477,13 +2472,13 @@ mod tests {
             "C11052",
             vec![calling_point("EUSTON ", CallingPointKind::Terminate)], // no booked_departure
         )];
-        let scheduled: DateTime<Utc> = "2026-09-05T19:15:00Z".parse().unwrap();
+        let scheduled: Instant = "2026-09-05T19:15:00Z".parse().unwrap();
         assert_eq!(
             match_pin(
                 &population,
                 &["EUSTON"],
                 scheduled,
-                Duration::minutes(20),
+                SignedDuration::from_mins(20),
                 utc_on("2026-09-05")
             ),
             None
@@ -2510,12 +2505,12 @@ mod tests {
                 )],
             ), // 3m away
         ];
-        let scheduled: DateTime<Utc> = "2026-09-05T19:15:00Z".parse().unwrap();
+        let scheduled: Instant = "2026-09-05T19:15:00Z".parse().unwrap();
         let matched = match_pin(
             &population,
             &["EUSTON"],
             scheduled,
-            Duration::minutes(20),
+            SignedDuration::from_mins(20),
             utc_on("2026-09-05"),
         );
         assert_eq!(matched.map(|e| e.uid.as_str()), Some("NEAR"));
@@ -2541,12 +2536,12 @@ mod tests {
                 )],
             ),
         ];
-        let scheduled: DateTime<Utc> = "2026-09-05T19:15:00Z".parse().unwrap(); // exactly 5m from both
+        let scheduled: Instant = "2026-09-05T19:15:00Z".parse().unwrap(); // exactly 5m from both
         let matched = match_pin(
             &population,
             &["EUSTON"],
             scheduled,
-            Duration::minutes(20),
+            SignedDuration::from_mins(20),
             utc_on("2026-09-05"),
         );
         assert_eq!(matched.map(|e| e.uid.as_str()), Some("FIRST"));
@@ -2565,12 +2560,12 @@ mod tests {
                 "19:15",
             )],
         )];
-        let scheduled: DateTime<Utc> = "2026-09-05T19:15:00Z".parse().unwrap();
+        let scheduled: Instant = "2026-09-05T19:15:00Z".parse().unwrap();
         let matched = match_pin(
             &population,
             &["EUSTON"],
             scheduled,
-            Duration::minutes(20),
+            SignedDuration::from_mins(20),
             |_, _| None,
         );
         assert_eq!(matched, None);
@@ -2591,8 +2586,8 @@ mod tests {
             vec![CallingPoint {
                 tiploc: "BARKING".into(),
                 kind: CallingPointKind::Intermediate,
-                booked_arrival: NaiveTime::from_hms_opt(0, 6, 0),
-                booked_departure: NaiveTime::from_hms_opt(0, 7, 0),
+                booked_arrival: ClockTime::from_hms_opt(0, 6, 0),
+                booked_departure: ClockTime::from_hms_opt(0, 7, 0),
                 is_half_minute_arrival: false,
                 is_half_minute_departure: false,
                 day_offset: 1,
@@ -2605,12 +2600,12 @@ mod tests {
         )];
         // service_date is 2026-09-05, but Barking's real booked_departure
         // (00:07, day_offset 1) is really 2026-09-06 00:07.
-        let scheduled: DateTime<Utc> = "2026-09-06T00:07:00Z".parse().unwrap();
+        let scheduled: Instant = "2026-09-06T00:07:00Z".parse().unwrap();
         let matched = match_pin(
             &population,
             &["BARKING"],
             scheduled,
-            Duration::minutes(1),
+            SignedDuration::from_mins(1),
             utc_on("2026-09-05"),
         );
         assert_eq!(
@@ -2624,18 +2619,15 @@ mod tests {
         // The old, buggy behavior: ignoring day_offset and treating Barking's
         // 00:07 as if it were still 2026-09-05T00:07Z leaves no candidate
         // within tolerance of the real 2026-09-06T00:07Z pin.
-        let stuck_on_service_date = |t: NaiveTime, _day_offset: u8| {
-            Some(DateTime::<Utc>::from_naive_utc_and_offset(
-                NaiveDate::from_ymd_opt(2026, 9, 5).unwrap().and_time(t),
-                Utc,
-            ))
+        let stuck_on_service_date = |t: ClockTime, _day_offset: u8| {
+            Some(Day::from_ymd_opt(2026, 9, 5).unwrap().and_time(t).and_utc())
         };
         assert_eq!(
             match_pin(
                 &population,
                 &["BARKING"],
                 scheduled,
-                Duration::minutes(1),
+                SignedDuration::from_mins(1),
                 stuck_on_service_date,
             ),
             None,
@@ -2688,7 +2680,7 @@ mod tests {
     fn assign_day_offsets_dates_a_pass_just_after_midnight_on_the_next_day() {
         let mut pass = calling_point("BOWJ", CallingPointKind::Intermediate);
         pass.booked_pass = Some(crate::records::HalfMinuteTime::new(
-            NaiveTime::from_hms_opt(0, 1, 0).unwrap(),
+            ClockTime::from_hms_opt(0, 1, 0).unwrap(),
             true,
         ));
         let mut points = vec![
@@ -2705,7 +2697,7 @@ mod tests {
         // crossing still lands on the first stop after it.
         let mut evening_pass = calling_point("BOWJ", CallingPointKind::Intermediate);
         evening_pass.booked_pass = Some(crate::records::HalfMinuteTime::new(
-            NaiveTime::from_hms_opt(23, 59, 0).unwrap(),
+            ClockTime::from_hms_opt(23, 59, 0).unwrap(),
             false,
         ));
         let mut points = vec![
@@ -2721,7 +2713,7 @@ mod tests {
     #[test]
     fn assign_day_offsets_leaves_a_same_day_schedule_entirely_at_zero() {
         let index = ScheduleIndex::build(c11052_with_departures());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 1).unwrap();
         let resolved = index.schedule_for_uid("C11052", date).unwrap();
         assert!(resolved.calling_points.iter().all(|cp| cp.day_offset == 0));
     }
@@ -2730,7 +2722,7 @@ mod tests {
     fn resolve_for_date_assigns_day_offset_zero_before_and_one_at_and_after_the_midnight_crossing()
     {
         let index = ScheduleIndex::build(f49687_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
         let resolved = index.schedule_for_uid("F49687", date).unwrap();
 
         assert_eq!(resolved.calling_points.len(), 4);
@@ -2783,7 +2775,7 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
         let resolved = index.schedule_for_uid("S00001", date).unwrap();
         let offsets: Vec<u8> = resolved
             .calling_points
@@ -2864,7 +2856,7 @@ mod tests {
     #[test]
     fn a_midnight_dwell_files_the_dwelling_stops_departure_on_the_next_day() {
         let index = ScheduleIndex::build(c22645_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 28).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 28).unwrap();
         let resolved = index.schedule_for_uid("C22645", date).unwrap();
         let blackfriars = &resolved.calling_points[3];
         assert_eq!(
@@ -2880,11 +2872,11 @@ mod tests {
         assert_eq!(resolved.calling_points[4].departure_day_offset(), 1);
 
         // Departure board at 23:30 on the service date.
-        let now = NaiveTime::from_hms_opt(23, 30, 0).unwrap();
+        let now = ClockTime::from_hms_opt(23, 30, 0).unwrap();
         let boards = departures_by_crs(&index, date, now, &c22645_crs());
         let bfr: Vec<_> = boards["BFR"].iter().filter(|d| d.uid == "C22645").collect();
         assert_eq!(bfr.len(), 1);
-        assert_eq!(bfr[0].scheduled, NaiveTime::from_hms_opt(0, 2, 0).unwrap());
+        assert_eq!(bfr[0].scheduled, ClockTime::from_hms_opt(0, 2, 0).unwrap());
         assert_eq!(
             bfr[0].day_offset, 1,
             "Blackfriars' 00:02 is tomorrow, not 24h earlier"
@@ -2903,12 +2895,12 @@ mod tests {
         // that day's board (from the previous day's instance, rebased to 0)
         // and not dropped as though 00:02 on the service date had passed.
         let next_day = date.succ_opt().unwrap();
-        let after_midnight = NaiveTime::from_hms_opt(0, 1, 0).unwrap();
+        let after_midnight = ClockTime::from_hms_opt(0, 1, 0).unwrap();
         let next_board = departures_by_crs(&index, next_day, after_midnight, &c22645_crs());
         assert!(
             next_board["BFR"].iter().any(|d| d.uid == "C22645"
                 && d.day_offset == 0
-                && d.scheduled == NaiveTime::from_hms_opt(0, 2, 0).unwrap()),
+                && d.scheduled == ClockTime::from_hms_opt(0, 2, 0).unwrap()),
             "yesterday's instance departs Blackfriars at 00:02 today"
         );
     }
@@ -2938,7 +2930,7 @@ mod tests {
             ],
         }];
         let index = ScheduleIndex::build(raw);
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
         let resolved = index.schedule_for_uid("Z00000", date).unwrap();
 
         assert_eq!(resolved.calling_points[0].day_offset, 0);
@@ -2961,7 +2953,7 @@ mod tests {
         // carries day_offset, since LinePopulationEntry::from(ResolvedSchedule)
         // just moves calling_points verbatim.
         let index = ScheduleIndex::build(f49687_raw());
-        let date = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
+        let date = Day::from_ymd_opt(2026, 9, 5).unwrap();
         let touching = schedules_touching(&index, &["BARKING"], date);
         assert_eq!(touching.len(), 1);
         let barking = touching[0]
@@ -3000,7 +2992,7 @@ mod tests {
                 "T00001",
                 calling_point_with_departure("EUSTON ", CallingPointKind::Origin, "08:22"),
             )]);
-            let date = NaiveDate::from_ymd_opt(2026, 9, 23).unwrap();
+            let date = Day::from_ymd_opt(2026, 9, 23).unwrap();
             let tiploc_to_crs = tiploc_map(&[("EUSTON", "EUS")]);
 
             let unresolved = unresolved_booked_tiplocs(&index, date, &tiploc_to_crs);
@@ -3016,7 +3008,7 @@ mod tests {
                 "T00002",
                 calling_point_with_departure("HANSLPJ", CallingPointKind::Intermediate, "10:05"),
             )]);
-            let date = NaiveDate::from_ymd_opt(2026, 9, 23).unwrap();
+            let date = Day::from_ymd_opt(2026, 9, 23).unwrap();
             let tiploc_to_crs = tiploc_map(&[("HANSLPJ", "XHN")]);
 
             let unresolved = unresolved_booked_tiplocs(&index, date, &tiploc_to_crs);
@@ -3034,7 +3026,7 @@ mod tests {
                 "T00003",
                 calling_point_with_departure("NMPTN  ", CallingPointKind::Intermediate, "09:15"),
             )]);
-            let date = NaiveDate::from_ymd_opt(2026, 9, 23).unwrap();
+            let date = Day::from_ymd_opt(2026, 9, 23).unwrap();
             let tiploc_to_crs = HashMap::new(); // NMPTN entirely absent
 
             let unresolved = unresolved_booked_tiplocs(&index, date, &tiploc_to_crs);
@@ -3051,7 +3043,7 @@ mod tests {
                 "T00004",
                 calling_point("PUREPSJ", CallingPointKind::Intermediate),
             )]);
-            let date = NaiveDate::from_ymd_opt(2026, 9, 23).unwrap();
+            let date = Day::from_ymd_opt(2026, 9, 23).unwrap();
             let tiploc_to_crs = HashMap::new();
 
             let unresolved = unresolved_booked_tiplocs(&index, date, &tiploc_to_crs);
@@ -3081,7 +3073,7 @@ mod tests {
                     ),
                 ),
             ]);
-            let date = NaiveDate::from_ymd_opt(2026, 9, 23).unwrap();
+            let date = Day::from_ymd_opt(2026, 9, 23).unwrap();
             let tiploc_to_crs = HashMap::new();
 
             let unresolved = unresolved_booked_tiplocs(&index, date, &tiploc_to_crs);
@@ -3101,7 +3093,7 @@ mod tests {
                 calling_points: Vec::new(),
             }];
             let index = ScheduleIndex::build(raw);
-            let date = NaiveDate::from_ymd_opt(2026, 9, 23).unwrap();
+            let date = Day::from_ymd_opt(2026, 9, 23).unwrap();
             let tiploc_to_crs = HashMap::new();
 
             let unresolved = unresolved_booked_tiplocs(&index, date, &tiploc_to_crs);
@@ -3128,7 +3120,7 @@ mod tests {
                     ),
                 ),
             ]);
-            let date = NaiveDate::from_ymd_opt(2026, 9, 23).unwrap();
+            let date = Day::from_ymd_opt(2026, 9, 23).unwrap();
             let tiploc_to_crs = HashMap::new();
 
             let unresolved = unresolved_booked_tiplocs(&index, date, &tiploc_to_crs);

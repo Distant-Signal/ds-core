@@ -27,7 +27,7 @@
 //! (see [`BasicSchedule::rsid`]); every other `BX` field remains
 //! undecoded for the same no-real-fixture-need reason as above.
 
-use chrono::{NaiveDate, NaiveTime};
+use ds_time::{ClockTime, Day};
 use serde::{Deserialize, Serialize};
 
 use crate::compact::SmallStr;
@@ -44,7 +44,7 @@ pub type Activity = SmallStr<12>;
 /// on a [`CallingPoint`] -- see [`crate::compact`] for why that struct's
 /// size matters.
 ///
-/// Serializes as an `"HH:MM:SS"` string, the same shape `chrono::NaiveTime`
+/// Serializes as an `"HH:MM:SS"` string, the same shape `ClockTime`
 /// uses, with `:30` seconds for a half-minute (`"20:50:30"` is CIF's
 /// `2050H`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -57,24 +57,22 @@ impl HalfMinuteTime {
         clippy::cast_possible_truncation,
         reason = "minutes since midnight are at most 1439"
     )]
-    pub fn new(time: NaiveTime, half_minute: bool) -> Self {
-        use chrono::Timelike;
+    pub fn new(time: ClockTime, half_minute: bool) -> Self {
         let minutes = (time.hour() * 60 + time.minute()) as u16;
         Self(minutes * 2 + u16::from(half_minute))
     }
 
     /// The exact WTT time, with `:30` seconds for a half-minute.
-    pub fn time(self) -> NaiveTime {
+    pub fn time(self) -> ClockTime {
         let half_minutes = u32::from(self.0);
-        NaiveTime::from_num_seconds_from_midnight_opt(half_minutes * 30, 0)
-            .unwrap_or(NaiveTime::MIN)
+        ClockTime::from_num_seconds_from_midnight_opt(half_minutes * 30, 0)
+            .unwrap_or(ClockTime::MIN)
     }
 
     /// The time truncated to the whole minute -- how every other WTT time
     /// in this crate (`booked_arrival`/`booked_departure`) is stored.
-    pub fn whole_minute(self) -> NaiveTime {
-        use chrono::Timelike;
-        self.time().with_second(0).unwrap_or(NaiveTime::MIN)
+    pub fn whole_minute(self) -> ClockTime {
+        self.time().with_second(0).unwrap_or(ClockTime::MIN)
     }
 
     pub fn is_half_minute(self) -> bool {
@@ -90,14 +88,13 @@ impl Serialize for HalfMinuteTime {
 
 impl<'de> Deserialize<'de> for HalfMinuteTime {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        use chrono::Timelike;
-        let time = NaiveTime::deserialize(deserializer)?;
+        let time = ClockTime::deserialize(deserializer)?;
         Ok(Self::new(time, time.second() >= 30))
     }
 }
 
 /// `booked` plus 30 seconds when `half_minute` -- the exact WTT time.
-fn working_time(booked: Option<NaiveTime>, half_minute: bool) -> Option<NaiveTime> {
+fn working_time(booked: Option<ClockTime>, half_minute: bool) -> Option<ClockTime> {
     booked.map(|time| HalfMinuteTime::new(time, half_minute).time())
 }
 /// A [`CallingPoint::platform`] value: CIF's 3-byte platform field, inline.
@@ -203,8 +200,8 @@ impl TryFrom<char> for StpIndicator {
 pub struct BasicSchedule {
     pub uid: String,
     pub stp_indicator: StpIndicator,
-    pub date_from: NaiveDate,
-    pub date_to: NaiveDate,
+    pub date_from: Day,
+    pub date_to: Day,
     /// Index 0 = Monday .. index 6 = Sunday.
     pub days_of_week: [bool; 7],
     /// The ATOC/TOC operator code, decoded from the `BX` (Basic Schedule
@@ -389,8 +386,8 @@ pub struct CallingPoint {
     /// Inline, no heap allocation: see [`crate::compact::SmallStr`].
     pub tiploc: Tiploc,
     pub kind: CallingPointKind,
-    pub booked_arrival: Option<NaiveTime>,
-    pub booked_departure: Option<NaiveTime>,
+    pub booked_arrival: Option<ClockTime>,
+    pub booked_departure: Option<ClockTime>,
     pub is_half_minute_arrival: bool,
     pub is_half_minute_departure: bool,
     /// How many calendar days past the SCHEDULE'S OWN `service_date`
@@ -453,11 +450,11 @@ pub struct CallingPoint {
     /// "no public time" sentinel `0000`, which is what a non-public stop
     /// carries.
     #[serde(default)]
-    pub public_arrival: Option<NaiveTime>,
+    pub public_arrival: Option<ClockTime>,
     /// The CIF Public Departure time (`LO` `15..19`, `LI` `29..33`). Same
     /// blank/`0000` handling as [`Self::public_arrival`].
     #[serde(default)]
-    pub public_departure: Option<NaiveTime>,
+    pub public_departure: Option<ClockTime>,
     /// The CIF booked (timetabled) Platform field -- `LO`/`LT` `19..22`,
     /// `LI` `33..36` -- trimmed; `None` when blank (most calling points at
     /// single-platform or non-platformed locations carry no value). This is
@@ -528,8 +525,8 @@ const REQUEST_STOP_ACTIVITY_CODE: &str = "R";
 /// only the three columns (a `schedule_calling_points_full` row) applies
 /// the same rule (R-043).
 pub fn departure_day_offset(
-    booked_arrival: Option<NaiveTime>,
-    booked_departure: Option<NaiveTime>,
+    booked_arrival: Option<ClockTime>,
+    booked_departure: Option<ClockTime>,
     day_offset: u8,
 ) -> u8 {
     match (booked_arrival, booked_departure) {
@@ -651,17 +648,17 @@ impl CallingPoint {
     }
 
     /// The exact WTT arrival, with `:30` seconds for a half-minute.
-    pub fn working_arrival(&self) -> Option<NaiveTime> {
+    pub fn working_arrival(&self) -> Option<ClockTime> {
         working_time(self.booked_arrival, self.is_half_minute_arrival)
     }
 
     /// The exact WTT departure, with `:30` seconds for a half-minute.
-    pub fn working_departure(&self) -> Option<NaiveTime> {
+    pub fn working_departure(&self) -> Option<ClockTime> {
         working_time(self.booked_departure, self.is_half_minute_departure)
     }
 
     /// The exact WTT pass time of a passing point.
-    pub fn working_pass(&self) -> Option<NaiveTime> {
+    pub fn working_pass(&self) -> Option<ClockTime> {
         self.booked_pass.map(HalfMinuteTime::time)
     }
 }
@@ -752,7 +749,7 @@ impl From<crate::resolve::ResolvedSchedule> for LinePopulationEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleDeparture {
     pub uid: String,
-    pub scheduled: NaiveTime,
+    pub scheduled: ClockTime,
     /// The departing calling point's own [`CallingPoint::day_offset`] --
     /// how many calendar days past `service_date` `scheduled` actually
     /// falls on. Copied verbatim from the calling point this entry
@@ -773,7 +770,7 @@ pub struct ScheduleDeparture {
     /// CIF carries none, and on a row published before this field existed
     /// (`#[serde(default)]`); not serialized when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub public_departure: Option<NaiveTime>,
+    pub public_departure: Option<ClockTime>,
 }
 
 /// One departure-bearing calling point of a schedule that TERMINATES at
@@ -816,7 +813,7 @@ pub struct ScheduleDeparture {
 pub struct DestinationDeparture {
     pub uid: String,
     pub origin_crs: String,
-    pub scheduled: NaiveTime,
+    pub scheduled: ClockTime,
     /// The departing calling point's own [`CallingPoint::day_offset`] --
     /// i.e. how many calendar days past `service_date` `scheduled` actually
     /// falls on. Copied verbatim from the calling point this entry
@@ -840,7 +837,7 @@ pub struct DestinationDeparture {
     /// `GET /public/trains/search`'s `arrival_from`/`arrival_to` filter,
     /// which only applies when `stops_at` names exactly one station --
     /// see docs/superpowers/specs/2026-09-09-stops-at-search-filter-design.md.
-    pub calling_point_arrival: Option<NaiveTime>,
+    pub calling_point_arrival: Option<ClockTime>,
     /// `destination_arrival` is the schedule's REAL final calling point's
     /// (the `Terminate` one) `booked_arrival` -- the mirror of
     /// `true_origin_crs` above, but reading the LAST calling point's
@@ -857,7 +854,7 @@ pub struct DestinationDeparture {
     /// `calling_point_arrival` above, since `stops_at`'s single-entry
     /// arrival filter is scoped to whichever calling point was searched
     /// for, not necessarily the schedule's true destination).
-    pub destination_arrival: Option<NaiveTime>,
+    pub destination_arrival: Option<ClockTime>,
     /// How many calendar days past `service_date` `destination_arrival`
     /// actually falls on -- the TERMINATING calling point's own
     /// [`CallingPoint::day_offset`], read via `resolved.calling_points.last()`
@@ -904,18 +901,18 @@ pub struct DestinationDeparture {
     /// The public departure for this entry's own call (`scheduled` is the
     /// WTT one). See [`CallingPoint::public_departure`].
     #[serde(default)]
-    pub public_departure: Option<NaiveTime>,
+    pub public_departure: Option<ClockTime>,
     /// The public arrival for this entry's own call -- the public
     /// counterpart of `calling_point_arrival`.
     #[serde(default)]
-    pub public_calling_point_arrival: Option<NaiveTime>,
+    pub public_calling_point_arrival: Option<ClockTime>,
     /// The public arrival at the schedule's terminus -- the public
     /// counterpart of `destination_arrival`, and on the same day
     /// (`destination_arrival_day_offset`). This is where the terminus
     /// recovery margin shows: 22% of terminating arrivals are 0.5-4 minutes
     /// later than the WTT one.
     #[serde(default)]
-    pub public_destination_arrival: Option<NaiveTime>,
+    pub public_destination_arrival: Option<ClockTime>,
     /// A passenger may board at this row's call
     /// ([`CallingPoint::can_board`]). `false` on a set-down-only (`D`) call,
     /// which is published so a journey leg can END there; any reader that
@@ -960,7 +957,7 @@ mod tests {
                 tiploc: "EUSTON ".into(),
                 kind: CallingPointKind::Origin,
                 booked_arrival: None,
-                booked_departure: NaiveTime::from_hms_opt(8, 22, 0),
+                booked_departure: ClockTime::from_hms_opt(8, 22, 0),
                 is_half_minute_arrival: false,
                 is_half_minute_departure: false,
                 day_offset: 0,
@@ -1027,7 +1024,7 @@ mod tests {
             run_last_crs: Some("WEY".to_string()),
             direction: Some(RunDirection::Down),
             line_due: Some(LineDue {
-                time: NaiveTime::from_hms_opt(23, 35, 0).unwrap(),
+                time: ClockTime::from_hms_opt(23, 35, 0).unwrap(),
                 day_offset: 0,
             }),
             ..LinePopulationEntry::default()
@@ -1059,13 +1056,13 @@ mod tests {
     /// and a blob without `booked_pass` still deserializes.
     #[test]
     fn half_minute_time_serializes_as_a_time_string() {
-        let time = HalfMinuteTime::new(NaiveTime::from_hms_opt(20, 50, 0).unwrap(), true);
+        let time = HalfMinuteTime::new(ClockTime::from_hms_opt(20, 50, 0).unwrap(), true);
         let json = serde_json::to_string(&time).unwrap();
         assert_eq!(json, r#""20:50:30""#);
         assert_eq!(serde_json::from_str::<HalfMinuteTime>(&json).unwrap(), time);
         let whole: HalfMinuteTime = serde_json::from_str(r#""23:59:00""#).unwrap();
         assert!(!whole.is_half_minute());
-        assert_eq!(whole.time(), NaiveTime::from_hms_opt(23, 59, 0).unwrap());
+        assert_eq!(whole.time(), ClockTime::from_hms_opt(23, 59, 0).unwrap());
     }
 
     /// Adding the pass time must not grow the struct the schedule index holds

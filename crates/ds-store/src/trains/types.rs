@@ -792,8 +792,8 @@ impl JourneyStop {
         // `day_offset`, which is its arrival's (R-043).
         let departure_date = service_date
             + Duration::days(i64::from(schedule_query::records::departure_day_offset(
-                cp.booked_arrival,
-                cp.booked_departure,
+                cp.booked_arrival.map(Into::into),
+                cp.booked_departure.map(Into::into),
                 cp.day_offset,
             )));
         Self {

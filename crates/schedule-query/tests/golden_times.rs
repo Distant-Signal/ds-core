@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
-use chrono::{DateTime, Duration, NaiveDate as Day, NaiveTime as ClockTime, Utc};
+use ds_time::{ClockTime, Day, Instant, SignedDuration};
 use schedule_query::{
     AssociationIndex, AssociationIndexBuilder, CallingPoint, CallingPointForConnections, FixedLink,
     InterchangeData, LinePopulationEntry, OperatorId, ResolvedSchedule, ScheduleIndex,
@@ -16,14 +16,12 @@ use schedule_query::{
     match_pin_with_delta, parse_schedule_records, schedules_touching,
 };
 
-type Instant = DateTime<Utc>;
-
-fn tolerance() -> Duration {
-    Duration::minutes(20)
+fn tolerance() -> SignedDuration {
+    SignedDuration::from_mins(20)
 }
 
-fn seconds(delta: Duration) -> i64 {
-    delta.num_seconds()
+fn seconds(delta: SignedDuration) -> i64 {
+    delta.as_secs()
 }
 
 /// The dates looked at: ordinary ones, the clock changes of 2026 and

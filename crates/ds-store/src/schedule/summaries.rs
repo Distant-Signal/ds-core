@@ -42,7 +42,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 
 use anyhow::Result;
-use chrono::{NaiveTime, Timelike};
+use common::time::ClockTime;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction};
@@ -64,7 +64,7 @@ pub const RUNNING_DELAY_GRACE_MINUTES: i32 = 180;
 
 /// A time with its day offset as minutes after the service date's
 /// midnight.
-pub fn minute_of(time: NaiveTime, day_offset: u8) -> i32 {
+pub fn minute_of(time: ClockTime, day_offset: u8) -> i32 {
     // Both terms are small: hour < 24, minute < 60, day_offset a few days.
     i32::from(day_offset) * DAY + i32::try_from(time.hour() * 60 + time.minute()).unwrap_or(0)
 }
@@ -230,7 +230,7 @@ pub struct EntryFields {
 
 /// `line_due` as minutes after the service date's midnight.
 pub fn parse_due(time: Option<&str>, day_offset: Option<i32>) -> Option<i32> {
-    let time = NaiveTime::parse_from_str(time?, "%H:%M:%S").ok()?;
+    let time = ClockTime::parse_from_str(time?, "%H:%M:%S").ok()?;
     let offset = u8::try_from(day_offset.unwrap_or(0)).ok()?;
     Some(minute_of(time, offset))
 }

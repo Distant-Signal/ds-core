@@ -36,7 +36,7 @@
 //! [`parse_schedule_records`]'s own doc comment for why the block is still
 //! kept open (rather than discarded) even now that the gap is visible.
 
-use chrono::{NaiveDate, NaiveTime};
+use ds_time::{ClockTime, Day};
 
 use crate::records::{
     Activity, BasicSchedule, CallingPoint, CallingPointKind, HalfMinuteTime, Platform, RawSchedule,
@@ -343,8 +343,8 @@ fn parse_basic_schedule(line: &str) -> Option<BasicSchedule> {
     if uid.is_empty() {
         return None;
     }
-    let date_from = NaiveDate::parse_from_str(&line[9..15], "%y%m%d").ok()?;
-    let date_to = NaiveDate::parse_from_str(&line[15..21], "%y%m%d").ok()?;
+    let date_from = Day::parse_from_str(&line[9..15], "%y%m%d").ok()?;
+    let date_to = Day::parse_from_str(&line[15..21], "%y%m%d").ok()?;
 
     let mut days_of_week = [false; 7];
     for (i, c) in line[21..28].chars().enumerate() {
@@ -482,13 +482,13 @@ fn parse_bx_rsid(line: &str) -> Option<String> {
     }
 }
 
-fn parse_time_field(field: &str) -> Option<NaiveTime> {
+fn parse_time_field(field: &str) -> Option<ClockTime> {
     if field.len() != 4 || !field.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let hour: u32 = field[0..2].parse().ok()?;
     let minute: u32 = field[2..4].parse().ok()?;
-    NaiveTime::from_hms_opt(hour, minute, 0)
+    ClockTime::from_hms_opt(hour, minute, 0)
 }
 
 /// The CIF PUBLIC arrival/departure fields, which differ from
@@ -496,7 +496,7 @@ fn parse_time_field(field: &str) -> Option<NaiveTime> {
 /// `0000` is not midnight, it is the "this stop has no public time" sentinel,
 /// which is what a non-public (set-down-only, operational, unadvertised)
 /// calling point carries. A blank field is likewise `None`.
-fn parse_public_time_field(field: &str) -> Option<NaiveTime> {
+fn parse_public_time_field(field: &str) -> Option<ClockTime> {
     if field == "0000" {
         return None;
     }
@@ -663,11 +663,8 @@ mod tests {
         let basic = &schedules[0].basic;
         assert_eq!(basic.uid, "C00573");
         assert_eq!(basic.stp_indicator, StpIndicator::Permanent);
-        assert_eq!(
-            basic.date_from,
-            NaiveDate::from_ymd_opt(2026, 5, 17).unwrap()
-        );
-        assert_eq!(basic.date_to, NaiveDate::from_ymd_opt(2026, 12, 6).unwrap());
+        assert_eq!(basic.date_from, Day::from_ymd_opt(2026, 5, 17).unwrap());
+        assert_eq!(basic.date_to, Day::from_ymd_opt(2026, 12, 6).unwrap());
         assert_eq!(
             basic.days_of_week,
             [false, false, false, false, false, false, true]
@@ -884,7 +881,7 @@ mod tests {
         let cp = &schedules[0].calling_points[0];
         assert_eq!(cp.tiploc, "BALLOCH");
         assert_eq!(cp.kind, CallingPointKind::Origin);
-        assert_eq!(cp.booked_departure, NaiveTime::from_hms_opt(23, 8, 0));
+        assert_eq!(cp.booked_departure, ClockTime::from_hms_opt(23, 8, 0));
         assert!(!cp.is_half_minute_departure);
     }
 
@@ -951,7 +948,7 @@ mod tests {
         assert_eq!(cp.tiploc, "EUSTON ");
         assert_eq!(cp.kind, CallingPointKind::Origin);
         assert_eq!(cp.booked_arrival, None);
-        assert_eq!(cp.booked_departure, NaiveTime::from_hms_opt(8, 22, 0));
+        assert_eq!(cp.booked_departure, ClockTime::from_hms_opt(8, 22, 0));
         assert!(!cp.is_half_minute_departure);
     }
 
@@ -962,7 +959,7 @@ mod tests {
         let cp = &schedules[0].calling_points[1];
         assert_eq!(cp.tiploc, "EUSTON ");
         assert_eq!(cp.kind, CallingPointKind::Terminate);
-        assert_eq!(cp.booked_arrival, NaiveTime::from_hms_opt(8, 4, 0));
+        assert_eq!(cp.booked_arrival, ClockTime::from_hms_opt(8, 4, 0));
         assert_eq!(cp.booked_departure, None);
     }
 
@@ -973,8 +970,8 @@ mod tests {
         let cp = &schedules[0].calling_points[1];
         assert_eq!(cp.tiploc, "CARLILE");
         assert_eq!(cp.kind, CallingPointKind::Intermediate);
-        assert_eq!(cp.booked_arrival, NaiveTime::from_hms_opt(12, 2, 0));
-        assert_eq!(cp.booked_departure, NaiveTime::from_hms_opt(12, 13, 0));
+        assert_eq!(cp.booked_arrival, ClockTime::from_hms_opt(12, 2, 0));
+        assert_eq!(cp.booked_departure, ClockTime::from_hms_opt(12, 13, 0));
         assert!(!cp.is_half_minute_arrival);
         assert!(!cp.is_half_minute_departure);
     }
@@ -1021,9 +1018,9 @@ mod tests {
         let schedules = parse_schedule_records(&text);
         let cp = &schedules[0].calling_points[1];
         assert_eq!(cp.tiploc, "HTCHEND");
-        assert_eq!(cp.booked_arrival, NaiveTime::from_hms_opt(11, 35, 0));
+        assert_eq!(cp.booked_arrival, ClockTime::from_hms_opt(11, 35, 0));
         assert!(cp.is_half_minute_arrival);
-        assert_eq!(cp.booked_departure, NaiveTime::from_hms_opt(11, 36, 0));
+        assert_eq!(cp.booked_departure, ClockTime::from_hms_opt(11, 36, 0));
         assert!(cp.is_half_minute_departure);
     }
 
@@ -1489,16 +1486,16 @@ mod activity_tests {
     #[test]
     fn the_real_fixture_lines_decode_their_public_times() {
         let lo = cp(LO_EUSTON, CallingPointKind::Origin);
-        assert_eq!(lo.public_departure, NaiveTime::from_hms_opt(8, 22, 0));
+        assert_eq!(lo.public_departure, ClockTime::from_hms_opt(8, 22, 0));
         assert_eq!(lo.public_arrival, None, "an LO has no public arrival");
 
         let lt = cp(LT_EUSTON, CallingPointKind::Terminate);
-        assert_eq!(lt.public_arrival, NaiveTime::from_hms_opt(8, 7, 0));
+        assert_eq!(lt.public_arrival, ClockTime::from_hms_opt(8, 7, 0));
         assert_eq!(lt.public_departure, None, "an LT has no public departure");
 
         let li = cp(LI_CARLILE, CallingPointKind::Intermediate);
-        assert_eq!(li.public_arrival, NaiveTime::from_hms_opt(12, 2, 0));
-        assert_eq!(li.public_departure, NaiveTime::from_hms_opt(12, 13, 0));
+        assert_eq!(li.public_arrival, ClockTime::from_hms_opt(12, 2, 0));
+        assert_eq!(li.public_departure, ClockTime::from_hms_opt(12, 13, 0));
     }
 
     #[test]
@@ -1632,10 +1629,10 @@ mod activity_tests {
         assert_eq!(parsed.booked_departure, None);
         let pass = parsed.booked_pass.expect("pass time decoded");
         assert!(pass.is_half_minute());
-        assert_eq!(parsed.working_pass(), NaiveTime::from_hms_opt(20, 30, 30));
+        assert_eq!(parsed.working_pass(), ClockTime::from_hms_opt(20, 30, 30));
         assert_eq!(
             pass.whole_minute(),
-            NaiveTime::from_hms_opt(20, 30, 0).unwrap()
+            ClockTime::from_hms_opt(20, 30, 0).unwrap()
         );
         assert!(parsed.is_pass());
         assert!(!parsed.can_board());
@@ -1654,16 +1651,16 @@ mod activity_tests {
             "LIMKNSCEN 2050H2052H     205120526  FL FL T",
             CallingPointKind::Intermediate,
         );
-        assert_eq!(parsed.booked_arrival, NaiveTime::from_hms_opt(20, 50, 0));
+        assert_eq!(parsed.booked_arrival, ClockTime::from_hms_opt(20, 50, 0));
         assert_eq!(
             parsed.working_arrival(),
-            NaiveTime::from_hms_opt(20, 50, 30)
+            ClockTime::from_hms_opt(20, 50, 30)
         );
         assert_eq!(
             parsed.working_departure(),
-            NaiveTime::from_hms_opt(20, 52, 30)
+            ClockTime::from_hms_opt(20, 52, 30)
         );
-        assert_eq!(parsed.public_arrival, NaiveTime::from_hms_opt(20, 51, 0));
+        assert_eq!(parsed.public_arrival, ClockTime::from_hms_opt(20, 51, 0));
     }
 
     /// A real origin: `TB` (train begins) must always be boardable -- if this
@@ -1700,7 +1697,7 @@ mod activity_tests {
         assert_eq!(parse_public_time_field("    "), None);
         assert_eq!(
             parse_public_time_field("0822"),
-            NaiveTime::from_hms_opt(8, 22, 0)
+            ClockTime::from_hms_opt(8, 22, 0)
         );
     }
 }

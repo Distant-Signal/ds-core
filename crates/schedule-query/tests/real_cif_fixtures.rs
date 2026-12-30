@@ -20,11 +20,11 @@
     reason = "test code: a panic is the right failure in a test"
 )]
 
-use chrono::NaiveDate;
+use ds_time::Day;
 use schedule_query::{CallingPointKind, ScheduleIndex};
 
-fn date(s: &str) -> NaiveDate {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+fn date(s: &str) -> Day {
+    Day::parse_from_str(s, "%Y-%m-%d").unwrap()
 }
 
 /// Real byte-verbatim `BS`/`LO` lines quoted directly in the verification
@@ -142,7 +142,7 @@ fn f26094_real_bank_holiday_body_decodes_calling_points_and_the_half_minute_mark
     assert_eq!(euston.kind, CallingPointKind::Origin);
     assert_eq!(
         euston.booked_departure,
-        chrono::NaiveTime::from_hms_opt(11, 30, 0)
+        ds_time::ClockTime::from_hms_opt(11, 30, 0)
     );
     assert!(!euston.is_half_minute_departure);
 
@@ -150,12 +150,12 @@ fn f26094_real_bank_holiday_body_decodes_calling_points_and_the_half_minute_mark
     assert_eq!(htchend.tiploc, "HTCHEND");
     assert_eq!(
         htchend.booked_arrival,
-        chrono::NaiveTime::from_hms_opt(11, 35, 0)
+        ds_time::ClockTime::from_hms_opt(11, 35, 0)
     );
     assert!(!htchend.is_half_minute_arrival);
     assert_eq!(
         htchend.booked_departure,
-        chrono::NaiveTime::from_hms_opt(11, 36, 0)
+        ds_time::ClockTime::from_hms_opt(11, 36, 0)
     );
     assert!(
         htchend.is_half_minute_departure,
@@ -166,11 +166,11 @@ fn f26094_real_bank_holiday_body_decodes_calling_points_and_the_half_minute_mark
     assert_eq!(bushey.tiploc, "BUSHEY ");
     assert_eq!(
         bushey.booked_arrival,
-        chrono::NaiveTime::from_hms_opt(11, 48, 0)
+        ds_time::ClockTime::from_hms_opt(11, 48, 0)
     );
     assert_eq!(
         bushey.booked_departure,
-        chrono::NaiveTime::from_hms_opt(11, 49, 0)
+        ds_time::ClockTime::from_hms_opt(11, 49, 0)
     );
 }
 
