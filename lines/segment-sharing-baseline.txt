@@ -319,7 +319,7 @@ exclusive-on-several-lines SOP merseyrail-northern northern-manchester-southport
 exclusive-on-several-lines SOT emr-crewe-derby lnwr-stafford-crewe northern-stoke-manchester wcml-manchester xc-manchester
 exclusive-on-several-lines SOU swr-netley-line swr-south-west-main xc-south-coast
 exclusive-on-several-lines SPO emr-crewe-derby emr-derwent-valley
-exclusive-on-several-lines SPT emr-regional northern-buxton-line northern-mid-cheshire tpe-south wcml-manchester xc-manchester
+exclusive-on-several-lines SPT emr-regional northern-buxton-line northern-mid-cheshire northern-stockport-stalybridge tpe-south wcml-manchester xc-manchester
 exclusive-on-several-lines SRA elizabeth-shenfield greater-anglia-main-line overground-mildmay
 exclusive-on-several-lines SRC southern-metro-sutton southern-west-london
 exclusive-on-several-lines SRG chiltern-main-line chiltern-oxford
@@ -335,7 +335,7 @@ exclusive-on-several-lines SVG great-northern-suburban hull-trains lumo
 exclusive-on-several-lines SWM southeastern-north-kent thameslink-rainham
 exclusive-on-several-lines SWY swr-south-west-main xc-south-coast
 exclusive-on-several-lines SXY emr-lincoln-peterborough northern-sheffield-lincoln
-exclusive-on-several-lines SYB northern northern-stalybridge-bolton-wigan tpe-north-hull tpe-north-wakefield
+exclusive-on-several-lines SYB northern northern-stalybridge-bolton-wigan northern-stockport-stalybridge tpe-north-hull tpe-north-wakefield
 exclusive-on-several-lines TAC gwr-cherwell-valley xc-south-coast
 exclusive-on-several-lines TAP elizabeth-line gwr-thames-valley
 exclusive-on-several-lines THI grand-central tpe-north-teesside

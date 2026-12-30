@@ -1,0 +1,59 @@
+id = "northern-stockport-stalybridge"
+name = "Stockport to Stalybridge Line"
+mode = "national-rail"
+category = "regional"
+operators = ["NT"]
+
+# Northern's one train a week each way, on Saturday mornings. No other train
+# calls at Reddish South or Denton, so they were on no line.
+#
+# This line's figures rest on very few trains. With two a week, it has none on
+# most days, and a live delay or cancellation rate needs more trains than it
+# ever has.
+#
+# The segment is this line's own, at Stockport, Guide Bridge and Stalybridge
+# too. The train only meets the other lines there. It shares no track with the
+# Manchester to Guide Bridge trains, so an incident on their segment is not its.
+#
+# The sample stations are the two only this line calls at, so there is no
+# destination filter. Order and services: Northern's own timetable (13 December
+# 2026 to 15 May 2027) and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
+
+sample_stations = ["RDS", "DTN"]
+match_keywords = ["Stockport to Stalybridge", "Stalybridge to Stockport"]
+
+[severity_overrides]
+minor_delays_pct = 0.30
+delay_threshold_minutes = 10
+
+[[stations]]
+crs = "SPT"
+role = "terminus"
+segment = "northern-stockport-stalybridge"
+# Stockport.
+
+[[stations]]
+crs = "RDS"
+role = "minor"
+segment = "northern-stockport-stalybridge"
+# Reddish South. A request stop. Not Reddish North, RDN, on the Hope Valley line.
+
+[[stations]]
+crs = "DTN"
+role = "minor"
+segment = "northern-stockport-stalybridge"
+# Denton.
+
+[[stations]]
+crs = "GUI"
+role = "major"
+segment = "northern-stockport-stalybridge"
+# Guide Bridge.
+
+[[stations]]
+crs = "SYB"
+role = "terminus"
+segment = "northern-stockport-stalybridge"
+# Stalybridge.

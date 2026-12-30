@@ -108,3 +108,8 @@ fn a_bridlington_to_york_train_is_on_the_scarborough_line() {
         &["northern-hull-scarborough", "northern-hull-york"],
     );
 }
+
+#[test]
+fn the_stockport_to_stalybridge_train_is_on_its_own_line() {
+    assert_own("SPT RDS DTN GUI SYB", &["northern-stockport-stalybridge"]);
+}

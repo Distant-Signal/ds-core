@@ -63,13 +63,9 @@ operators = ["NT"]
 # file's own exclusive segment starts at the next station, Flowery Field.
 #
 # A third, unrelated service also calls at Guide Bridge: the
-# Stockport-Stalybridge ("Denton") line, a genuinely negligible parliamentary
-# service (one round trip per week, Saturdays only, run solely to avoid
-# formal closure procedures -- researched and deliberately NOT catalogued as
-# its own line this task). Neither this file nor `northern-rose-hill.toml`
-# claims that service; noted here only so a future reader doesn't assume
-# Guide Bridge's third destination pairing (Stockport <-> Stalybridge)
-# belongs to either of them.
+# Stockport to Stalybridge train, once a week each way
+# (`northern-stockport-stalybridge.toml`). Neither this file nor
+# `northern-rose-hill.toml` claims that service.
 #
 # --- The Dinting triangular junction ---
 # Dinting is a genuine triangular junction, not a simple fork: "a signal box

@@ -482,7 +482,33 @@ fn evidence_of(lines: Vec<LinePlaces<'_>>) -> HashMap<&str, Vec<String>> {
 ///   Victoria, on four Southern lines, beside Eastbourne), and a place on
 ///   more than [`HUB_LINES`] is dropped when another is on [`HUB_LINES`]
 ///   or fewer. A hub named alone still fans out to all its lines.
+///
+/// The [`FEW_TRAINS_LINES`] never change which other lines count: those are
+/// picked without them.
 fn select_lines<'a>(
+    lines: &[&'a LineDefinition],
+    places: &[PlaceMention],
+    context: &OverlapContext<'_>,
+) -> Vec<LinePlaces<'a>> {
+    let few_trains = |id: &str| FEW_TRAINS_LINES.contains(&id);
+    let others: Vec<&'a LineDefinition> = lines
+        .iter()
+        .copied()
+        .filter(|line| !few_trains(&line.id))
+        .collect();
+    let mut selected = select_among(&others, places, context);
+    if others.len() < lines.len() {
+        selected.extend(
+            select_among(lines, places, context)
+                .into_iter()
+                .filter(|line| few_trains(line.id)),
+        );
+    }
+    selected
+}
+
+/// [`select_lines`]'s rules over one set of lines.
+fn select_among<'a>(
     lines: &[&'a LineDefinition],
     places: &[PlaceMention],
     context: &OverlapContext<'_>,
@@ -582,7 +608,9 @@ impl OverlapContext<'_> {
             && self
                 .catalogue
                 .iter()
-                .filter(|line| line.holds_place(crs))
+                .filter(|line| {
+                    line.holds_place(crs) && !FEW_TRAINS_LINES.contains(&line.id.as_str())
+                })
                 .count()
                 >= MAJOR_JUNCTION_LINES
     }
@@ -733,6 +761,13 @@ const HUB_LINES: usize = 4;
 /// See [`select_lines`]: a place on this many lines or more is a hub beside
 /// a place on only one (2026-10-06 decision 6).
 const RELATIVE_HUB_LINES: usize = 3;
+
+/// See [`select_lines`]: lines with a train or two a week. Counted like any
+/// other, the Stockport to Stalybridge line would be Stockport's fifth
+/// Northern line and make it a hub, taking an incident "between Stockport and
+/// Leyland" off the four lines that run there all day. Nor do they count
+/// towards [`MAJOR_JUNCTION_LINES`].
+const FEW_TRAINS_LINES: [&str; 1] = ["northern-stockport-stalybridge"];
 
 fn match_one<'a>(
     line: &'a LineDefinition,
@@ -13449,6 +13484,38 @@ mod tests {
             ids(&found),
             ["southern-brighton-main-line", "thameslink-southern"]
         );
+    }
+
+    #[test]
+    fn the_one_train_a_week_line_takes_no_incident_from_the_others() {
+        // It counts for places only it has, and for a section it runs along.
+        for summary in [
+            "Disruption at Denton",
+            "Disruption between Reddish South and Denton",
+        ] {
+            let found = evidence(summary, "", &["NT"]);
+            assert_eq!(ids(&found), ["northern-stockport-stalybridge"], "{summary}");
+        }
+        // Stockport is on four other Northern lines, the most a place can be
+        // on and still count beside another place. This line is not a fifth.
+        let stockport = [
+            "northern-buxton-line",
+            "northern-crewe-manchester",
+            "northern-mid-cheshire",
+            "northern-stoke-manchester",
+        ];
+        let found = evidence("Disruption between Stockport and Leyland", "", &["NT"]);
+        for id in stockport {
+            assert!(ids(&found).contains(&id), "{id}: {found:?}");
+        }
+        assert!(ids(&found).contains(&"northern-blackpool"), "{found:?}");
+        let found = evidence("Disruption between Stockport and Stalybridge", "", &["NT"]);
+        for id in stockport.iter().chain(&["northern-stockport-stalybridge"]) {
+            assert!(ids(&found).contains(id), "{id}: {found:?}");
+        }
+        // Nor does it make Guide Bridge, on three other lines, a major junction.
+        let found = evidence("Disruption at Guide Bridge, and at Glossop", "", &["NT"]);
+        assert_eq!(ids(&found), ["northern-glossop-hadfield"]);
     }
 
     #[test]
