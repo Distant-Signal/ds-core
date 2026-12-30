@@ -13452,6 +13452,72 @@ mod tests {
     }
 
     #[test]
+    fn lines_on_the_same_track_all_get_an_incident_between_two_of_its_stations() {
+        // One line's pass-through leg recorded more fully than its
+        // neighbours' reads as another route, and takes the incident off
+        // whichever lines differ. Each of these lost lines that way when the
+        // file was regenerated in December 2026.
+        for (operator, summary, lines) in [
+            (
+                "GW",
+                "Disruption between London Paddington and Bristol Parkway",
+                &[
+                    "gwr-cotswold",
+                    "gwr-golden-valley",
+                    "gwr-main-line",
+                    "gwr-south-wales",
+                ][..],
+            ),
+            (
+                "VT",
+                "Disruption between Hemel Hempstead and Berkhamsted",
+                &[
+                    "wcml",
+                    "wcml-birmingham",
+                    "wcml-liverpool",
+                    "wcml-manchester",
+                    "wcml-north-wales",
+                ],
+            ),
+            (
+                "SW",
+                "Disruption between London Waterloo and Surbiton",
+                &[
+                    "swr-alton",
+                    "swr-chessington",
+                    "swr-shepperton-branch",
+                    "swr-south-west-main",
+                ],
+            ),
+            (
+                "SW",
+                "Disruption between Clapham Junction and Eastleigh",
+                &[
+                    "swr-alton",
+                    "swr-portsmouth-direct",
+                    "swr-south-west-main",
+                    "swr-west-of-england",
+                ],
+            ),
+            (
+                "NT",
+                "Disruption between Manchester Victoria and Bolton",
+                &[
+                    "northern-blackpool",
+                    "northern-clitheroe",
+                    "northern-manchester-southport",
+                    "northern-wigan-kirkby",
+                ],
+            ),
+        ] {
+            let found = evidence(summary, "", &[operator]);
+            for line in lines {
+                assert!(ids(&found).contains(line), "{summary}: {line}: {found:?}");
+            }
+        }
+    }
+
+    #[test]
     fn woking_brookwood_stays_on_the_lines_through_both() {
         // 147D1B86: before, all five SW lines operator-wide. No catalogue
         // line lists Brookwood, so until the pass-through stations

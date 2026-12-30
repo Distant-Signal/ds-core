@@ -197,7 +197,9 @@ lives in a subdirectory so the `*.toml` line glob never reads it as a line.
 **It is generated, not edited.** `scripts/generate-pass-through.py` takes,
 for each leg, the most common path of the line's own trains (the trains
 whose route best fits the line) on a representative Wednesday, Saturday
-and Sunday, and keeps only stations in the `stations` reference table. A
+and Sunday, and keeps only stations in the `stations` reference table. Where
+those trains record too few of the stations they pass, a fuller record of the
+same route comes from any train of the line's operators that runs along it. A
 pair of consecutive stations none of the line's trains runs between
 directly (a branch boundary in the station order, such as the Brighton Main
 Line's Clapham Junction - London Bridge) is listed under `[breaks]`
@@ -219,7 +221,11 @@ HTTPS_PROXY=socks5://127.0.0.1:1055 uv run scripts/generate-pass-through.py \
 ```
 
 By default it uses the latest Wednesday, Saturday and Sunday the table
-holds; `--date YYYY-MM-DD` (repeatable) picks others. CI
+holds; `--date YYYY-MM-DD` (repeatable) picks others. It prints every leg
+that lost stations or became a break: check each one. If engineering work
+took the line's trains off a leg on those dates, run it again with
+`--keep LINE:FROM-TO` (repeatable) to leave that leg as the file has it, and
+name the kept legs in the pull request. CI
 (`line-catalogue-validator`) fails if the file is missing or does not
 parse, or names a line or CRS code the catalogue and
 `reference-data/crs-tiploc.csv` do not know, and warns about legs left
