@@ -2640,13 +2640,25 @@ pub struct CustomLine {
 }
 
 impl From<CustomLine> for LineDefinition {
+    /// The operators become the codes the catalogue and the live boards use
+    /// ([`station_resolver::effective_operator`]), each once. The form offers
+    /// `LN` (London Northwestern Railway) and `WM` (West Midlands Railway),
+    /// but both brands' trains and catalogue lines are `LM`: a line saved
+    /// with either got no operator-wide notice and no delay figures.
     fn from(c: CustomLine) -> Self {
+        let mut operators: Vec<String> = Vec::with_capacity(c.operators.len());
+        for code in &c.operators {
+            let code = station_resolver::effective_operator(code).to_ascii_uppercase();
+            if !operators.contains(&code) {
+                operators.push(code);
+            }
+        }
         LineDefinition {
             id: c.id,
             name: c.name,
             mode: "national-rail".to_string(),
             category: "custom".to_string(),
-            operators: c.operators,
+            operators,
             stations: c
                 .stations
                 .iter()
@@ -3181,6 +3193,25 @@ mod disruption_impact_type_tests {
 #[cfg(test)]
 mod custom_line_tests {
     use super::*;
+
+    #[test]
+    fn a_custom_line_has_the_operator_codes_the_boards_and_the_catalogue_use() {
+        let operators = |codes: &[&str]| {
+            LineDefinition::from(CustomLine {
+                id: "custom-own".to_string(),
+                name: "Own".to_string(),
+                operators: codes.iter().map(ToString::to_string).collect(),
+                stations: vec!["EUS".to_string(), "MKC".to_string()],
+                headcode_prefixes: vec![],
+                destination_crs_filter: vec![],
+            })
+            .operators
+        };
+        assert_eq!(operators(&["LN"]), ["LM"]);
+        assert_eq!(operators(&["WM", "VT", "LN", "LM"]), ["LM", "VT"]);
+        assert_eq!(operators(&[" sw ", "SW", "wm"]), ["SW", "LM"]);
+        assert_eq!(operators(&[]), [] as [String; 0]);
+    }
 
     #[test]
     fn custom_line_converts_to_line_definition_with_no_segments_or_keywords() {

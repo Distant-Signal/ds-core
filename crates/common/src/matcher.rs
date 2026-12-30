@@ -14456,6 +14456,46 @@ mod tests {
         }
     }
 
+    /// DS-1314: London Northwestern and West Midlands Railway have codes of
+    /// their own in notices and in the custom line form, and share `LM` in the
+    /// catalogue.
+    #[test]
+    fn a_custom_line_saved_with_a_brands_code_gets_its_notices() {
+        for saved in ["LN", "WM", "LM"] {
+            let mut lines = load_all_lines();
+            let own = LineDefinition::from(crate::CustomLine {
+                id: "custom-own".to_string(),
+                name: "Own".to_string(),
+                operators: vec![saved.to_string()],
+                stations: vec!["EUS".to_string(), "MKC".to_string()],
+                headcode_prefixes: vec![],
+                destination_crs_filter: vec![],
+            });
+            lines.insert(own.id.clone(), own);
+            let registry = SegmentRegistry::new(&lines);
+            let has = |summary: &str, operator: &str| {
+                let inc = incident("DS-1314", summary, "", &[operator], &[]);
+                super::lines_affected_by(&inc, &lines, &registry, &real_gazetteer())
+                    .iter()
+                    .any(|m| m.line.id == "custom-own")
+            };
+            for operator in ["LN", "WM", "LM"] {
+                assert!(
+                    has("Some trains may be cancelled", operator),
+                    "{saved} {operator}"
+                );
+            }
+            assert!(
+                has(
+                    "Disruption between London Euston and Milton Keynes Central",
+                    "LN"
+                ),
+                "{saved}"
+            );
+            assert!(!has("Some trains may be cancelled", "VT"), "{saved}");
+        }
+    }
+
     /// Every line keyword that is an operator's name is in
     /// [`OPERATOR_NAMES`], with that operator's code, and nothing else is.
     #[test]
