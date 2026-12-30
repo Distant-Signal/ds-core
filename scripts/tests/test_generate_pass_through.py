@@ -198,6 +198,79 @@ class PassThroughGeneratorTest(unittest.TestCase):
         paths = Counter({("NXG", "SYD"): 10, ("BCY",): 9, ("NXG", "SYD", "NWD"): 1})
         self.assertEqual(gen.route_of(paths), (("NXG", "SYD"), 10))
 
+    def test_a_train_that_runs_along_the_line_fills_in_its_stations(self) -> None:
+        """Another line's stopping train records what this line's trains pass.
+
+        The main line lists every stop, so the stopping trains fit it best.
+        The west line's own trains record no station on the shared track. A
+        train by another route is not a fuller record, though it is as common.
+        """
+        west = gen.Line("west", frozenset({"SW"}), ("WAT", "WOK", "BSK", "SAL"))
+        main = gen.Line(
+            "main", frozenset({"SW"}), ("WAT", "WOK", "BKO", "FLE", "BSK", "WIN")
+        )
+        loop = gen.Line("loop", frozenset({"SW"}), ("WAT", "GLD", "ALT", "HOK", "BSK"))
+        trains = [
+            *[train("SW", "WAT", "WOK", "BSK", "SAL")] * 5,
+            *[train("SW", "WAT", "WOK", "BKO", "FLE", "BSK")] * 2,
+            *[train("SW", "WAT", "WOK", "GLD", "ALT", "HOK", "BSK")] * 2,
+        ]
+        index = gen.Index(trains)
+        lines = [west, main, loop]
+        owned = gen.line_trains(index, lines)
+        self.assertEqual(owned["west"].intersection(range(5, 9)), set())
+        known = {"BKO", "FLE", "GLD", "ALT", "HOK"}
+        legs = gen.legs_for(index, owned["west"], west, known, lines)
+        self.assertEqual(
+            [(leg.origin, leg.destination, leg.via) for leg in legs],
+            [("WOK", "BSK", ("BKO", "FLE"))],
+        )
+
+    def test_runs_along_needs_every_station_in_order_once(self) -> None:
+        """Three stations, none skipped, no reversal."""
+        line = gen.Line("a", frozenset({"SN"}), ("AAA", "BBB", "CCC", "DDD"))
+        for path, along in [
+            (("AAA", "XXX", "BBB", "CCC"), True),
+            (("DDD", "CCC", "BBB"), True),
+            (("AAA", "BBB"), False),
+            (("AAA", "CCC", "DDD"), False),
+            (("BBB", "AAA", "BBB", "CCC"), False),
+        ]:
+            self.assertIs(gen.runs_along(line, train("SN", *path)), along, path)
+
+    def test_kept_legs_and_losses(self) -> None:
+        """`--keep` puts a leg back as the file has it; losses are listed."""
+        line = gen.Line("a", frozenset({"SN"}), ("AAA", "BBB", "CCC", "DDD"))
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp, "pass-through.toml")
+            output.write_text(
+                'source_dates = []\n[lines.a]\nAAA-BBB = ["XXX", "DDD"]\n'
+                'CCC-DDD = ["YYY", "ZZZ"]\n',
+                encoding="utf-8",
+            )
+            previous = gen.previous_legs(output, [line])["a"]
+        new = [
+            gen.Leg("AAA", "BBB", (), runs=False),
+            gen.Leg("BBB", "CCC", (), runs=False),
+            gen.Leg("CCC", "DDD", ("ZZZ",)),
+        ]
+        self.assertEqual(
+            list(gen.losses("a", new, previous)),
+            [
+                "a:AAA-BBB is now a break",
+                "a:BBB-CCC is now a break",
+                "a:CCC-DDD loses YYY",
+            ],
+        )
+        kept = gen.keep_legs(line, new, previous, {"AAA-BBB", "BBB-CCC"})
+        # DDD is one of the line's own stations; BBB-CCC ran with none between.
+        self.assertEqual(
+            kept,
+            [gen.Leg("AAA", "BBB", ("XXX",)), gen.Leg("CCC", "DDD", ("ZZZ",))],
+        )
+        with self.assertRaises(SystemExit):
+            gen.keep_legs(line, new, previous, {"AAA-CCC"})
+
     def test_render_is_deterministic_toml(self) -> None:
         """Sorted lines, legs in order, parseable, with a generated header."""
         legs = {

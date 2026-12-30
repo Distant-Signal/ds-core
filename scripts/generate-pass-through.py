@@ -31,13 +31,22 @@ most often: `line_trains`) that call at or pass both, keeping only paths
 with no other station of the line in between (so A and B really are
 adjacent on the train's route). The most common path, or a fuller record
 of the same route (`route_of`), gives the leg's stations, in order from A
-to B. A line's `crs_aliases` (a CIF CRS some platforms of one of its
-stations carry, such as Liverpool South Parkway's high level, ALE, for LPY)
-count as that station on its trains' paths, as in train membership
-(`schedule_query::line_membership`). Only CRS codes in the `stations`
-reference table are kept (TIPLOCs of junctions and depots that carry a CRS
-are not places an incident names). A leg none of the line's trains runs
-(a branch boundary in the catalogue's station order) gets nothing.
+to B. The fuller record may come from any train of the line's operators that
+runs along the line (`runs_along`), not only from the line's own: the South
+Western Main Line's stopping trains record the stations the West of England
+line's trains pass without a timing point. A line's `crs_aliases` (a CIF CRS
+some platforms of one of its stations carry, such as Liverpool South
+Parkway's high level, ALE, for LPY) count as that station on its trains'
+paths, as in train membership (`schedule_query::line_membership`). Only
+CRS codes in the `stations` reference table are kept (TIPLOCs of junctions and
+depots that carry a CRS are not places an incident names).
+A leg none of the line's trains runs (a branch boundary in the
+catalogue's station order) gets nothing.
+
+Engineering work can take a line's trains off a leg, or its passing points
+out of the timetable, on every date held. The script prints what the new file
+loses against the one it replaces; `--keep LINE:FROM-TO` leaves such a leg as
+that file has it.
 
 Run it after each timetable change (the December and May principal
 changes) and after changing a line's stations, commit the result, and see
@@ -236,7 +245,43 @@ def leg_paths(
     return paths
 
 
-def route_of(paths: Counter[tuple[str, ...]]) -> tuple[tuple[str, ...], int]:
+def runs_along(line: Line, train: Train) -> bool:
+    """Whether the train runs along the line, whichever line it fits best.
+
+    It reaches at least three of the line's stations (both of a two-station
+    line's), once each, and every one between the first and last it reaches,
+    in the line's order either way.
+    """
+    stations = set(line.stations)
+    order = [line.stations.index(crs) for crs in line.path_of(train) if crs in stations]
+    if len(order) < min(3, len(stations)):
+        return False
+    if order[0] > order[-1]:
+        order.reverse()
+    return order == list(range(order[0], order[-1] + 1))
+
+
+def listed_between(
+    lines: Iterable[Line], pair: tuple[str, str], via: Iterable[str]
+) -> bool:
+    """Whether the catalogue puts each station of `via` between the pair.
+
+    Each on some line that lists both ends. It keeps a detour out of another
+    line's leg: trains by way of Kingston also run between Wimbledon and
+    Surbiton.
+    """
+    between: set[str] = set()
+    for line in lines:
+        if set(pair) <= set(line.stations):
+            lo, hi = sorted(line.stations.index(crs) for crs in pair)
+            between.update(line.stations[lo + 1 : hi])
+    return between.issuperset(via)
+
+
+def route_of(
+    paths: Counter[tuple[str, ...]],
+    along: Mapping[tuple[str, ...], int] | None = None,
+) -> tuple[tuple[str, ...], int]:
     """Pick the leg's stations: the most common path, or a fuller record of it.
 
     CIF records a passing point only at timing points, so a fast train's
@@ -246,18 +291,27 @@ def route_of(paths: Counter[tuple[str, ...]]) -> tuple[tuple[str, ...], int]:
     1/`MIN_SHARE_DENOMINATOR` as many trains as the most common one, the
     longest that contains every station of the most common path (the same
     route, more fully recorded) wins. Ties: the lexicographically smallest.
+    `along` adds paths of other trains that may be that fuller record; they
+    never decide the most common path.
     """
     modal, count = min(paths.items(), key=lambda item: (-item[1], item[0]))
+    records = {**(along or {}), **paths}
     fuller = [
         path
-        for path, n in paths.items()
+        for path, n in records.items()
         if n * MIN_SHARE_DENOMINATOR >= count and set(modal) <= set(path)
     ]
     best = min(fuller, key=lambda path: (-len(path), path))
-    return best, paths[best]
+    return best, records[best]
 
 
-def legs_for(index: Index, owned: set[int], line: Line, known: set[str]) -> list[Leg]:
+def legs_for(
+    index: Index,
+    owned: set[int],
+    line: Line,
+    known: set[str],
+    lines: Sequence[Line] = (),
+) -> list[Leg]:
     """Each consecutive catalogue pair's route when it has stations, or break.
 
     Only the line's own trains ([`line_trains`]): a pair none of them runs
@@ -266,8 +320,14 @@ def legs_for(index: Index, owned: set[int], line: Line, known: set[str]) -> list
     no Brighton Main Line train runs from Clapham Junction to London
     Bridge). The matcher never treats a stretch across a break as track.
     A line that owns no train at all (an operator code CIF does not use)
-    falls back to any train reaching three of its stations.
+    falls back to any train reaching three of its stations. `lines` is the
+    whole catalogue, for `listed_between`.
     """
+    along = {
+        i
+        for i, train in enumerate(index.trains)
+        if owned and train.operator in line.operators and runs_along(line, train)
+    }
     legs = []
     for a, b in itertools.pairwise(line.stations):
         if a == b:
@@ -276,11 +336,72 @@ def legs_for(index: Index, owned: set[int], line: Line, known: set[str]) -> list
         if not paths:
             legs.append(Leg(origin=a, destination=b, via=(), runs=False))
             continue
-        route, trains = route_of(paths)
+        others = {
+            path: n
+            for path, n in leg_paths(index, owned | along, line, (a, b), known).items()
+            if listed_between(lines, (a, b), path)
+        }
+        route, trains = route_of(paths, others if along else None)
         via = tuple(crs for crs in route if crs not in line.stations)
         if via:
             legs.append(Leg(origin=a, destination=b, via=via, trains=trains))
     return legs
+
+
+def previous_legs(output: Path, lines: Sequence[Line]) -> dict[str, dict[str, Leg]]:
+    """Return the legs `output` holds now, by line id and `FROM-TO`.
+
+    Every consecutive pair of a line's stations gets one: a pair the file does
+    not name is a leg with no stations. Stations the line lists now are left
+    out.
+    """
+    data = tomllib.loads(output.read_text(encoding="utf-8")) if output.exists() else {}
+    legs: dict[str, dict[str, Leg]] = {}
+    for line in lines:
+        vias = data.get("lines", {}).get(line.id, {})
+        broken = data.get("breaks", {}).get(line.id, [])
+        legs[line.id] = {
+            f"{a}-{b}": Leg(
+                origin=a,
+                destination=b,
+                via=tuple(
+                    crs for crs in vias.get(f"{a}-{b}", ()) if crs not in line.stations
+                ),
+                runs=f"{a}-{b}" not in broken,
+            )
+            for a, b in itertools.pairwise(line.stations)
+            if a != b
+        }
+    return legs
+
+
+def keep_legs(
+    line: Line, legs: Sequence[Leg], previous: Mapping[str, Leg], keep: set[str]
+) -> list[Leg]:
+    """Put back the `keep` legs (`FROM-TO`) as the previous file has them."""
+    if unknown := keep - previous.keys():
+        msg = f"--keep: {line.id} has no leg {', '.join(sorted(unknown))}"
+        raise SystemExit(msg)
+    by_pair = {f"{leg.origin}-{leg.destination}": leg for leg in legs}
+    by_pair.update({pair: previous[pair] for pair in keep})
+    return [
+        by_pair[pair]
+        for pair in previous
+        if pair in by_pair and (by_pair[pair].via or not by_pair[pair].runs)
+    ]
+
+
+def losses(
+    line_id: str, legs: Sequence[Leg], previous: Mapping[str, Leg]
+) -> Iterable[str]:
+    """Describe each leg that lost stations or became a break."""
+    by_pair = {f"{leg.origin}-{leg.destination}": leg for leg in legs}
+    for pair, old in previous.items():
+        new = by_pair.get(pair)
+        if new and old.runs and not new.runs:
+            yield f"{line_id}:{pair} is now a break"
+        elif lost := [crs for crs in old.via if not new or crs not in new.via]:
+            yield f"{line_id}:{pair} loses {', '.join(lost)}"
 
 
 def render(legs: Mapping[str, Sequence[Leg]], dates: Iterable[dt.date]) -> str:
@@ -428,6 +549,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=dt.date.fromisoformat,
         help="service date (repeatable)",
     )
+    parser.add_argument(
+        "--keep",
+        action="append",
+        default=[],
+        metavar="LINE:FROM-TO",
+        help="leave this leg as the current file has it (repeatable)",
+    )
     parser.add_argument("--lines-dir", type=Path, default=LINES_DIR)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args(argv)
@@ -437,8 +565,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     index = Index(load_trains(psql, dates))
     lines = load_lines(args.lines_dir)
     owned = line_trains(index, lines)
+    previous = previous_legs(args.output, lines)
+    keep: dict[str, set[str]] = defaultdict(set)
+    for entry in args.keep:
+        line_id, _, pair = entry.partition(":")
+        if line_id not in previous:
+            parser.error(f"--keep: no line {line_id!r}")
+        keep[line_id].add(pair)
     legs = {
-        line.id: legs_for(index, owned.get(line.id, set()), line, known)
+        line.id: keep_legs(
+            line,
+            legs_for(index, owned.get(line.id, set()), line, known, lines),
+            previous[line.id],
+            keep[line.id],
+        )
         for line in lines
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -454,6 +594,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"{breaks} breaks")
     days = ", ".join(d.isoformat() for d in dates)
     print(f"source dates: {days}; {len(index.trains)} trains")
+    for line_id, line_legs in legs.items():
+        for loss in losses(line_id, line_legs, previous[line_id]):
+            print(loss)
     return 0
 
 
