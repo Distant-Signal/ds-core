@@ -81,7 +81,8 @@ operators = [
 #      route [Rugby, Nuneaton, Atherstone, Polesworth, Tamworth, Lichfield
 #      Trent Valley, Rugeley Trent Valley, Stafford], except Polesworth
 #      which is served only by one daily northbound service." Polesworth
-#      is therefore omitted here (not a genuine regular calling point).
+#      was therefore omitted here at first (not a genuine regular calling
+#      point); it is listed since 2026-12-29, see the Trent Valley branch.
 #   3. Wikipedia's "Northampton railway station" article independently
 #      corroborates the Birmingham-bound stopping pattern beyond
 #      Northampton ("From Northampton toward Birmingham: Long Buckby ->
@@ -380,9 +381,16 @@ segment = "lnwr-birmingham"
 # narrative choice, same as `wcml-manchester.toml`'s ordering of its own
 # two branches -- not a claim that this file order is geographically
 # continuous once the branches start (see the `stations_between()` caveat
-# above). Polesworth (between Atherstone and Tamworth) is deliberately
-# omitted -- source 2 above confirms it gets only one daily northbound
-# working, not a genuine regular calling point.
+# above).
+#
+# Polesworth (between Atherstone and Tamworth) was left out until 2026-12-29,
+# as one northbound train a day, Mondays to Saturdays, is all that calls.
+# It is open, these are its only trains, and it was on no line, so it is
+# listed now.
+# Order and services: Network Rail's electronic National Rail Timetable,
+# December 2026 (Table 66), and each station's Wikipedia article. Codes and that
+# each station is open: ORR Table 1410 (station usage, April 2025 to March
+# 2026).
 [[stations]]
 crs = "NUN"
 tiploc = "NNTN"
@@ -393,6 +401,12 @@ segment = "lnwr-crewe"
 crs = "ATH"
 role = "minor"
 segment = "lnwr-crewe"
+
+[[stations]]
+crs = "PSW"
+role = "minor"
+segment = "lnwr-crewe"
+# Polesworth. One northbound train a day, Mondays to Saturdays.
 
 [[stations]]
 crs = "TAM"

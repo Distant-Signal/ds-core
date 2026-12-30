@@ -159,6 +159,14 @@ role = "minor"
 segment = "emr-crewe-derby-west"
 # Tutbury & Hatton.
 
+[[stations]]
+crs = "PEA"
+role = "minor"
+segment = "emr-crewe-derby-west"
+# Peartree. Added 2026-12-29: it was on no line. A few trains a day call,
+# Mondays to Saturdays. Sources: Network Rail's electronic National Rail
+# Timetable, December 2026 (Table 56), and its Wikipedia article.
+
 # --- Shared trunk with `emr-derwent-valley.toml`/`emr-midland-main-
 # line.toml`: Derby. Reuses `emr-mml-derby` verbatim, matching
 # `emr-derwent-valley.toml`'s own precedent for a branch whose intercity-

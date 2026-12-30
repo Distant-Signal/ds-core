@@ -1173,6 +1173,9 @@ mod tests {
         // line.toml` (a new file from that review) also terminates at
         // Birmingham New Street, on its own exclusive `wmr-malvern-line`
         // segment -- a twelfth line, same station-overlap-only pattern.
+        //
+        // `lnwr-birmingham-liverpool.toml` (2026-12) terminates here too, on its
+        // own segment: a thirteenth line, station-overlap-only.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -1195,6 +1198,7 @@ mod tests {
                 "wcml-birmingham".to_string(),
                 "wmr-cross-city".to_string(),
                 "lnwr-birmingham-crewe".to_string(),
+                "lnwr-birmingham-liverpool".to_string(),
                 "wmr-chase-line".to_string(),
                 "wmr-darlaston-line".to_string(),
                 "wmr-camp-hill-line".to_string(),
@@ -1206,6 +1210,7 @@ mod tests {
                 "wcml-birmingham"
                 | "wmr-cross-city"
                 | "lnwr-birmingham-crewe"
+                | "lnwr-birmingham-liverpool"
                 | "wmr-malvern-line"
                 | "wmr-camp-hill-line" => MatchScope::ExclusiveSegment,
                 _ => MatchScope::SharedSegment,
@@ -4712,6 +4717,10 @@ mod tests {
         // also have Ipswich as their own junction (their own
         // `greater-anglia-east-suffolk`/`greater-anglia-ipswich-cambridge`
         // segments) - two more independent ExclusiveSegment matches.
+        //
+        // `greater-anglia-ipswich-peterborough.toml` (2026-12) runs over the same
+        // track as the Cambridge line as far as Kennett, so those two share a
+        // segment here.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -4730,15 +4739,16 @@ mod tests {
                 "greater-anglia-felixstowe-branch".to_string(),
                 "greater-anglia-east-suffolk".to_string(),
                 "greater-anglia-ipswich-cambridge".to_string(),
+                "greater-anglia-ipswich-peterborough".to_string(),
             ])
         );
         for m in &matches {
-            assert_eq!(
-                m.scope,
-                MatchScope::ExclusiveSegment,
-                "{} should be ExclusiveSegment, not shared",
-                m.line.id
-            );
+            let scope = if m.line.id.starts_with("greater-anglia-ipswich-") {
+                MatchScope::SharedSegment
+            } else {
+                MatchScope::ExclusiveSegment
+            };
+            assert_eq!(m.scope, scope, "{}", m.line.id);
         }
     }
 
@@ -4922,6 +4932,9 @@ mod tests {
         // Ely is also great-northern-kings-lynn.toml's own junction (its
         // own `gn-cambridge-kings-lynn-branch` segment, merged separately,
         // Batch 5) -- a fourth independent ExclusiveSegment match.
+        //
+        // `greater-anglia-ipswich-peterborough.toml` (2026-12) calls here too, on
+        // its own segment: a fifth.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -4940,6 +4953,7 @@ mod tests {
                 "xc-stansted".to_string(),
                 "emr-regional".to_string(),
                 "great-northern-kings-lynn".to_string(),
+                "greater-anglia-ipswich-peterborough".to_string(),
             ])
         );
         for m in &matches {
@@ -5163,15 +5177,11 @@ mod tests {
     }
 
     #[test]
-    fn wcml_liverpool_exclusive_segment_incident_does_not_propagate() {
-        // Hartford is on the exclusive `wcml-liverpool-branch` segment,
-        // starting immediately after the Crewe junction (per the
-        // shared-trunk rule of thumb) -- not shared with any other line's
-        // segment tag, even though `wcml-manchester.toml` also diverges at
-        // Crewe (onto a different physical branch, via Wilmslow).
-        // Runcorn to Lime Street is the narrow `wcml-runcorn-liverpool`
-        // segment, shared with TfW's Chester - Liverpool line, so Hartford
-        // is the stretch that stays Avanti's alone.
+    fn hartford_incident_reaches_the_avanti_and_lnwr_liverpool_lines_as_shared() {
+        // Crewe to Weaver Junction is `wcml-liverpool-branch`, track Avanti's
+        // `wcml-liverpool` and London Northwestern's
+        // `lnwr-birmingham-liverpool` share. TfW's trains join further on, just
+        // south of Runcorn, so their line does not match.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -5183,15 +5193,24 @@ mod tests {
         );
         let matches = lines_affected_by(&inc, &lines, &registry);
         let matched_ids: HashSet<String> = matches.iter().map(|m| m.line.id.clone()).collect();
-        assert_eq!(matched_ids, HashSet::from(["wcml-liverpool".to_string()]));
-        assert_eq!(matches[0].scope, MatchScope::ExclusiveSegment);
+        assert_eq!(
+            matched_ids,
+            HashSet::from([
+                "wcml-liverpool".to_string(),
+                "lnwr-birmingham-liverpool".to_string(),
+            ])
+        );
+        for m in &matches {
+            assert_eq!(m.scope, MatchScope::SharedSegment, "{}", m.line.id);
+        }
     }
 
     #[test]
     fn runcorn_incident_reaches_the_avanti_and_tfw_liverpool_lines_as_shared() {
         // The Halton Curve joins the Liverpool branch just south of
         // Runcorn, so Runcorn to Lime Street is track Avanti's
-        // `wcml-liverpool` and TfW's `tfw-chester-liverpool` share.
+        // `wcml-liverpool` and TfW's `tfw-chester-liverpool` share, with London
+        // Northwestern's `lnwr-birmingham-liverpool`.
         let lines = load_all_lines();
         let registry = SegmentRegistry::new(&lines);
         let inc = incident(
@@ -5207,7 +5226,8 @@ mod tests {
             matched_ids,
             HashSet::from([
                 "wcml-liverpool".to_string(),
-                "tfw-chester-liverpool".to_string()
+                "tfw-chester-liverpool".to_string(),
+                "lnwr-birmingham-liverpool".to_string(),
             ])
         );
         for m in &matches {
@@ -5536,6 +5556,66 @@ mod tests {
                 "{} should be ExclusiveSegment",
                 m.line.id
             );
+        }
+    }
+
+    #[test]
+    fn midlands_cheshire_and_suffolk_stations_are_on_their_lines() {
+        // Stations that were on no line until December 2026.
+        let lines = load_all_lines();
+        let registry = SegmentRegistry::new(&lines);
+        for (crs, operator, line, scope) in [
+            (
+                "ACB",
+                "LM",
+                "lnwr-birmingham-liverpool",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "PSW",
+                "LM",
+                "lnwr-birmingham-crewe",
+                MatchScope::ExclusiveSegment,
+            ),
+            ("PEA", "EM", "emr-crewe-derby", MatchScope::ExclusiveSegment),
+            ("WIL", "XC", "xc-cardiff", MatchScope::SharedSegment),
+            ("WNE", "XC", "xc-cardiff", MatchScope::SharedSegment),
+            ("ASC", "XC", "xc-cardiff", MatchScope::SharedSegment),
+            (
+                "ASC",
+                "GW",
+                "gwr-gloucester-worcester",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "SOJ",
+                "LE",
+                "greater-anglia-ipswich-peterborough",
+                MatchScope::ExclusiveSegment,
+            ),
+            (
+                "BSE",
+                "LE",
+                "greater-anglia-ipswich-peterborough",
+                MatchScope::SharedSegment,
+            ),
+            (
+                "INE",
+                "NT",
+                "northern-ellesmere-port-helsby",
+                MatchScope::ExclusiveSegment,
+            ),
+        ] {
+            let inc = incident(
+                "GAP-1",
+                "Signal failure",
+                "Trains may be delayed.",
+                &[operator],
+                &[crs],
+            );
+            let matches = lines_affected_by(&inc, &lines, &registry);
+            let found = matches.iter().find(|m| m.line.id == line);
+            assert_eq!(found.map(|m| m.scope), Some(scope), "{crs} on {line}");
         }
     }
 
@@ -6046,6 +6126,7 @@ mod tests {
     // own extension to Wolverhampton also calls at Smethwick Galton Bridge,
     // on its own distinct exclusive `wcml-birmingham-branch` segment -- a
     // third independent ExclusiveSegment match.
+    // `lnwr-birmingham-liverpool.toml` (2026-12) is a fourth.
     #[test]
     fn xc_manchester_station_overlap_with_wmr_snow_hill_stays_exclusive_each_line() {
         let lines = load_all_lines();
@@ -6065,6 +6146,7 @@ mod tests {
                 "xc-manchester".to_string(),
                 "wmr-snow-hill".to_string(),
                 "wcml-birmingham".to_string(),
+                "lnwr-birmingham-liverpool".to_string(),
             ])
         );
         for m in &matches {

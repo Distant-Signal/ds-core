@@ -174,7 +174,7 @@ crs = "GCR"
 role = "major"
 segment = "gwr-golden-valley"
 # Gloucester. Most GWR services continue to Cheltenham Spa (the next row,
-# added 2026-10-06), Ashchurch and Worcester. Row copied verbatim from
+# added 2026-10-06), Ashchurch and Worcester (gwr-gloucester-worcester.toml). Row copied verbatim from
 # gwr-golden-valley.toml.
 #
 # Also, separately, a real station overlap with xc-cardiff.toml (its own

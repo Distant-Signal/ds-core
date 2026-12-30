@@ -143,13 +143,4 @@ segment = "lnwr-stafford-crewe"
 
 # === Scope boundaries (documented, not modelled) ===
 #
-# - Birmingham - Liverpool via Crewe (also named in the same LNWR services
-#   table, "1 tph, calling at Smethwick Galton Bridge, Wolverhampton,
-#   Penkridge, Stafford, Crewe, Winsford, Hartford, Acton Bridge, Runcorn,
-#   Liverpool South Parkway", plus a related Coseley-Liverpool South
-#   Parkway-Mossley Hill working): a real, sourced, lower-priority gap this
-#   task's own brief flagged but did not require, deferred here for a
-#   future task given this session's research budget -- not modelled to
-#   avoid a rushed, thin treatment of a longer, multi-operator-overlap
-#   route (Wolverhampton, Stafford and Crewe are all already busy,
-#   multi-file junctions in this catalogue).
+# - Birmingham - Liverpool via Crewe: lnwr-birmingham-liverpool.toml.
