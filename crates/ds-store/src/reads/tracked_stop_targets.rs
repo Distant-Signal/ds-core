@@ -17,10 +17,13 @@ pub struct TrackedStopTarget {
     pub crs: String,
     /// The train's booked public departure there.
     pub departs_at: DateTime<Utc>,
+    /// False for a stop only an earlier version of a journey has: poll it
+    /// after the others.
+    pub current_journey: bool,
 }
 
 /// The targets whose booked departure is between `now - behind` and
-/// `now + ahead`, soonest first.
+/// `now + ahead`: those of current journeys first, then soonest first.
 pub async fn tracked_stop_targets(
     pool: &PgPool,
     now: DateTime<Utc>,
@@ -28,10 +31,10 @@ pub async fn tracked_stop_targets(
     ahead: Duration,
 ) -> anyhow::Result<Vec<TrackedStopTarget>> {
     Ok(sqlx::query_as(
-        "SELECT train_uid, service_date, crs, departs_at \
+        "SELECT train_uid, service_date, crs, departs_at, current_journey \
          FROM ingest_tracked_stop_targets \
          WHERE departs_at >= $1 AND departs_at <= $2 \
-         ORDER BY departs_at, train_uid, crs",
+         ORDER BY current_journey DESC, departs_at, train_uid, crs",
     )
     .bind(now - behind)
     .bind(now + ahead)

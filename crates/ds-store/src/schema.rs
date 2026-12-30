@@ -608,6 +608,16 @@ mod tests {
         ] {
             assert!(!has(role, "journey_version_trains", "SELECT"), "{role:?}");
         }
+        // What each train of a journey did (DS-1370): the api's alone.
+        for privilege in ["SELECT", "INSERT", "UPDATE", "DELETE"] {
+            assert!(
+                has(DbRole::Api, "journey_train_records", privilege),
+                "{privilege}"
+            );
+        }
+        for role in [DbRole::Aggregator, DbRole::Notifier, DbRole::Writer] {
+            assert!(!has(role, "journey_train_records", "SELECT"), "{role:?}");
+        }
         // No role is required to hold anything on the migrations table
         // beyond what the version query itself needs.
         assert!(
